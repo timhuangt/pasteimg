@@ -1,7 +1,9 @@
-FROM golang:1.22-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.22-alpine AS builder
 
 WORKDIR /src
 
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 ARG APP_VERSION=0.5
 
 COPY go.mod go.sum ./
@@ -9,7 +11,7 @@ RUN go mod download
 
 COPY . .
 
-RUN CGO_ENABLED=0 GOOS=linux go build -mod=readonly -trimpath \
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -mod=readonly -trimpath \
     -ldflags="-s -w -X pasteimg/internal/version.Version=${APP_VERSION}" \
     -o /out/pasteimg ./cmd/server
 
