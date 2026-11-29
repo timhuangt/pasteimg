@@ -140,9 +140,10 @@ type Messages struct {
 	DropAriaLabel  string `json:"drop_aria_label"`
 	DropTitle      string `json:"drop_title"`
 	DropSubPrefix  string `json:"drop_sub_prefix"`
-	DropSubAction  string `json:"drop_sub_action"`
-	DropSubSuffix  string `json:"drop_sub_suffix"`
-	DropHintFormat string `json:"drop_hint_format"`
+	DropSubAction     string `json:"drop_sub_action"`
+	DropSubSuffix     string `json:"drop_sub_suffix"`
+	PasteClipboardBtn string `json:"paste_clipboard_btn"`
+	DropHintFormat    string `json:"drop_hint_format"`
 	UploadingText  string `json:"uploading_text"`
 
 	// Result & Copy rows
@@ -186,9 +187,12 @@ type Messages struct {
 	ErrFileTooLarge       string `json:"err_file_too_large"`
 	ErrDimensionsTooSmall string `json:"err_dimensions_too_small"`
 	ErrImageUnreadable    string `json:"err_image_unreadable"`
-	ErrUploadFailedHTTP   string `json:"err_upload_failed_http"`
-	ErrNetwork            string `json:"err_network"`
-	UploadingProgress     string `json:"uploading_progress"`
+	ErrUploadFailedHTTP     string `json:"err_upload_failed_http"`
+	ErrNetwork              string `json:"err_network"`
+	ErrClipboardUnsupported string `json:"err_clipboard_unsupported"`
+	ErrClipboardDenied      string `json:"err_clipboard_denied"`
+	ErrClipboardNoImage     string `json:"err_clipboard_no_image"`
+	UploadingProgress       string `json:"uploading_progress"`
 	ExpiresPrefix         string `json:"expires_prefix"`
 }
 
@@ -222,9 +226,10 @@ var catalogs = map[string]Messages{
 		DropAriaLabel:  "上傳圖片區域",
 		DropTitle:      "直接貼上圖片（Ctrl+V / Cmd+V）",
 		DropSubPrefix:  "或將圖片拖曳到此處，或 ",
-		DropSubAction:  "點擊選擇檔案",
-		DropSubSuffix:  "",
-		DropHintFormat: "支援 PNG、JPEG、GIF、WebP · 最大 %d MB · 最小 %d×%d px · 自動清除 EXIF",
+		DropSubAction:     "點擊選擇檔案",
+		DropSubSuffix:     "",
+		PasteClipboardBtn: "貼上剪貼簿圖片",
+		DropHintFormat:    "支援 PNG、JPEG、GIF、WebP · 最大 %d MB · 最小 %d×%d px · 自動清除 EXIF",
 		UploadingText:  "上傳中...",
 
 		ResultHeading: "分享連結已產生",
@@ -263,9 +268,12 @@ var catalogs = map[string]Messages{
 		ErrFileTooLarge:       "圖片大小超過 {maxMB} MB 上限。",
 		ErrDimensionsTooSmall: "圖片尺寸過小（{w}×{h}），必須至少 {min}×{min} px。",
 		ErrImageUnreadable:    "無法讀取圖片，請確認檔案未損毀。",
-		ErrUploadFailedHTTP:   "上傳失敗（HTTP {status}）",
-		ErrNetwork:            "網路錯誤，無法連線至伺服器。",
-		UploadingProgress:     "上傳中 {pct}%",
+		ErrUploadFailedHTTP:     "上傳失敗（HTTP {status}）",
+		ErrNetwork:              "網路錯誤，無法連線至伺服器。",
+		ErrClipboardUnsupported: "此瀏覽器不支援按鈕讀取剪貼簿（需使用 HTTPS），請改用 Ctrl+V / Cmd+V 或選擇檔案。",
+		ErrClipboardDenied:      "剪貼簿存取被拒絕，請允許權限後再試。",
+		ErrClipboardNoImage:     "剪貼簿中沒有可上傳的圖片。",
+		UploadingProgress:       "上傳中 {pct}%",
 		ExpiresPrefix:         "到期：",
 	},
 	LangEn: {
@@ -288,9 +296,10 @@ var catalogs = map[string]Messages{
 		DropAriaLabel:  "Image upload area",
 		DropTitle:      "Paste an image directly (Ctrl+V / Cmd+V)",
 		DropSubPrefix:  "Or drag and drop here, or ",
-		DropSubAction:  "click to choose a file",
-		DropSubSuffix:  "",
-		DropHintFormat: "Supports PNG, JPEG, GIF, WebP · Max %d MB · Min %d×%d px · EXIF stripped",
+		DropSubAction:     "click to choose a file",
+		DropSubSuffix:     "",
+		PasteClipboardBtn: "Paste from Clipboard",
+		DropHintFormat:    "Supports PNG, JPEG, GIF, WebP · Max %d MB · Min %d×%d px · EXIF stripped",
 		UploadingText:  "Uploading...",
 
 		ResultHeading: "Share Links Ready",
@@ -329,9 +338,12 @@ var catalogs = map[string]Messages{
 		ErrFileTooLarge:       "Image exceeds the {maxMB} MB size limit.",
 		ErrDimensionsTooSmall: "Image dimensions ({w}×{h}) are too small; minimum is {min}×{min} px.",
 		ErrImageUnreadable:    "Unable to read image. Please check that the file is not corrupted.",
-		ErrUploadFailedHTTP:   "Upload failed (HTTP {status})",
-		ErrNetwork:            "Network error. Could not reach the server.",
-		UploadingProgress:     "Uploading {pct}%",
+		ErrUploadFailedHTTP:     "Upload failed (HTTP {status})",
+		ErrNetwork:              "Network error. Could not reach the server.",
+		ErrClipboardUnsupported: "Clipboard button is not supported in this browser (requires HTTPS). Use Ctrl+V / Cmd+V or choose a file.",
+		ErrClipboardDenied:      "Clipboard access was denied. Please allow permission and try again.",
+		ErrClipboardNoImage:     "No image found in clipboard.",
+		UploadingProgress:       "Uploading {pct}%",
 		ExpiresPrefix:         "Expires: ",
 	},
 	LangJa: {
@@ -354,9 +366,10 @@ var catalogs = map[string]Messages{
 		DropAriaLabel:  "画像アップロードエリア",
 		DropTitle:      "画像を直接貼り付け（Ctrl+V / Cmd+V）",
 		DropSubPrefix:  "ここにドラッグ＆ドロップ、または ",
-		DropSubAction:  "クリックしてファイルを選択",
-		DropSubSuffix:  "",
-		DropHintFormat: "対応形式：PNG・JPEG・GIF・WebP · 最大 %d MB · 最小 %d×%d px · EXIF 自動削除",
+		DropSubAction:     "クリックしてファイルを選択",
+		DropSubSuffix:     "",
+		PasteClipboardBtn: "クリップボードから貼り付け",
+		DropHintFormat:    "対応形式：PNG・JPEG・GIF・WebP · 最大 %d MB · 最小 %d×%d px · EXIF 自動削除",
 		UploadingText:  "アップロード中...",
 
 		ResultHeading: "共有リンクを作成しました",
@@ -395,9 +408,12 @@ var catalogs = map[string]Messages{
 		ErrFileTooLarge:       "画像サイズが上限の {maxMB} MB を超えています。",
 		ErrDimensionsTooSmall: "画像サイズが小さすぎます（{w}×{h}）。最小 {min}×{min} px 以上が必要です。",
 		ErrImageUnreadable:    "画像を読み込めませんでした。ファイルが破損していないか確認してください。",
-		ErrUploadFailedHTTP:   "アップロードに失敗しました（HTTP {status}）",
-		ErrNetwork:            "ネットワークエラーが発生しました。サーバーに接続できません。",
-		UploadingProgress:     "アップロード中 {pct}%",
+		ErrUploadFailedHTTP:     "アップロードに失敗しました（HTTP {status}）",
+		ErrNetwork:              "ネットワークエラーが発生しました。サーバーに接続できません。",
+		ErrClipboardUnsupported: "このブラウザではボタンからのクリップボード読み取りに対応していません（HTTPS が必要です）。Ctrl+V / Cmd+V またはファイル選択をご利用ください。",
+		ErrClipboardDenied:      "クリップボードへのアクセスが拒否されました。許可してからもう一度お試しください。",
+		ErrClipboardNoImage:     "クリップボードに画像が見つかりませんでした。",
+		UploadingProgress:       "アップロード中 {pct}%",
 		ExpiresPrefix:         "有効期限：",
 	},
 }

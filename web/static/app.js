@@ -42,6 +42,9 @@
     err_image_unreadable: "無法讀取圖片，請確認檔案未損毀。",
     err_upload_failed_http: "上傳失敗（HTTP {status}）",
     err_network: "網路錯誤，無法連線至伺服器。",
+    err_clipboard_unsupported: "此瀏覽器不支援按鈕讀取剪貼簿（需使用 HTTPS），請改用 Ctrl+V / Cmd+V 或選擇檔案。",
+    err_clipboard_denied: "剪貼簿存取被拒絕，請允許權限後再試。",
+    err_clipboard_no_image: "剪貼簿中沒有可上傳的圖片。",
     uploading_progress: "上傳中 {pct}%",
     expires_prefix: "到期：",
   };
@@ -437,8 +440,47 @@
   }
 
   // Click / keyboard open picker.
-  dropZone.addEventListener("click", () => fileInput.click());
+  const pasteClipboardBtn = document.getElementById("pasteClipboardBtn");
+  if (pasteClipboardBtn) {
+    pasteClipboardBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      clearError();
+      if (!navigator.clipboard || typeof navigator.clipboard.read !== "function") {
+        showError(t.err_clipboard_unsupported);
+        return;
+      }
+      try {
+        const items = await navigator.clipboard.read();
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const imageType =
+            item.types.find((type) => ALLOWED_TYPES.has(type)) ||
+            item.types.find((type) => type.startsWith("image/"));
+          if (imageType) {
+            const blob = await item.getType(imageType);
+            const ext = imageType.split("/")[1] || "png";
+            const file = new File([blob], "clipboard." + ext, { type: imageType });
+            handleFile(file);
+            return;
+          }
+        }
+        showError(t.err_clipboard_no_image);
+      } catch (err) {
+        if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) {
+          showError(t.err_clipboard_denied);
+        } else {
+          showError(t.err_clipboard_no_image);
+        }
+      }
+    });
+  }
+
+  dropZone.addEventListener("click", (e) => {
+    if (e.target.closest("#pasteClipboardBtn")) return;
+    fileInput.click();
+  });
   dropZone.addEventListener("keydown", (e) => {
+    if (e.target.closest("#pasteClipboardBtn")) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       fileInput.click();
