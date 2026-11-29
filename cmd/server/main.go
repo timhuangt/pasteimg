@@ -16,6 +16,7 @@ import (
 	"pasteimg/internal/handler"
 	"pasteimg/internal/middleware"
 	"pasteimg/internal/storage"
+	"pasteimg/internal/version"
 	"pasteimg/web"
 )
 
@@ -73,6 +74,7 @@ func main() {
 
 	go func() {
 		logger.Info("pasteimg server listening",
+			"version", version.Version,
 			"addr", cfg.Addr,
 			"data_dir", cfg.DataDir,
 			"default_ttl", cfg.DefaultTTL.String(),

@@ -12,13 +12,17 @@ import (
 
 	"pasteimg/internal/db"
 	"pasteimg/internal/i18n"
+	"pasteimg/internal/version"
+	"pasteimg/web"
 )
 
 type baseViewData struct {
-	Lang    string
-	Locales []i18n.LocaleOption
-	T       i18n.Messages
-	TJSON   template.JS
+	Lang     string
+	Locales  []i18n.LocaleOption
+	T        i18n.Messages
+	TJSON    template.JS
+	AssetVer string
+	Version  string
 }
 
 type indexViewData struct {
@@ -64,10 +68,12 @@ func resolvePageLocale(w http.ResponseWriter, r *http.Request) baseViewData {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
 	msgs := i18n.Get(lang)
 	return baseViewData{
-		Lang:    lang,
-		Locales: i18n.SupportedLocales,
-		T:       msgs,
-		TJSON:   msgs.JSON(),
+		Lang:     lang,
+		Locales:  i18n.SupportedLocales,
+		T:        msgs,
+		TJSON:    msgs.JSON(),
+		AssetVer: web.AssetVersion(),
+		Version:  version.Version,
 	}
 }
 

@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{.T.NotFoundPageTitle}}</title>
-  <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
-  <script src="/static/theme-init.js"></script>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="/static/favicon.ico?v={{.AssetVer}}" type="image/x-icon">
+  <script src="/static/theme-init.js?v={{.AssetVer}}"></script>
+  <link rel="stylesheet" href="/static/style.css?v={{.AssetVer}}">
 </head>
 <body>
   <header class="header">
@@ -39,7 +39,11 @@
     </section>
   </main>
 
+  <footer class="footer">
+    <div class="container">PasteImg v{{.Version}}</div>
+  </footer>
+
   <script id="pasteimg-i18n" type="application/json">{{.TJSON}}</script>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v={{.AssetVer}}"></script>
 </body>
 </html>
