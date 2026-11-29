@@ -61,6 +61,7 @@ func resolvePageLocale(w http.ResponseWriter, r *http.Request) baseViewData {
 		}
 	}
 	w.Header().Add("Vary", "Accept-Language, Cookie")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
 	msgs := i18n.Get(lang)
 	return baseViewData{
 		Lang:    lang,

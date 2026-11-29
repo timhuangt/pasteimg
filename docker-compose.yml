@@ -10,6 +10,7 @@ services:
       # BASE_URL: "https://img.example.com"
       # TRUST_PROXY: "true"
       MAX_UPLOAD_MB: "10"
+      MAX_STORAGE_MB: "4096"    # 4 GB global quota (0 = unlimited)
       DEFAULT_TTL: "168h"       # 7 days
       MAX_TTL: "720h"           # 30 days
       CLEANUP_INTERVAL: "10m"

@@ -261,3 +261,59 @@ func TestMultiLanguageRendering(t *testing.T) {
 		}
 	})
 }
+
+func TestHTMLSecurityHeadersAndStorageQuota(t *testing.T) {
+	tmpDir := t.TempDir()
+	cfg := config.Config{
+		Addr:            ":0",
+		DataDir:         tmpDir,
+		MaxUploadBytes:  10 * 1024 * 1024,
+		MaxStorageBytes: 50, // intentionally tiny quota to trigger 507
+		MinDimension:    10,
+		MaxPixels:       40_000_000,
+		DefaultTTL:      7 * 24 * time.Hour,
+		MaxTTL:          30 * 24 * time.Hour,
+		CleanupInterval: 10 * time.Minute,
+		RateLimitPerMin: 100,
+		RateLimitBurst:  50,
+	}
+
+	conn, err := db.Open(filepath.Join(tmpDir, "quota.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	store, err := storage.NewLocalStorage(filepath.Join(tmpDir, "uploads"))
+	if err != nil {
+		t.Fatalf("new storage: %v", err)
+	}
+	tmpls, err := web.ParseTemplates()
+	if err != nil {
+		t.Fatalf("parse templates: %v", err)
+	}
+	staticFS, err := web.StaticFS()
+	if err != nil {
+		t.Fatalf("static fs: %v", err)
+	}
+
+	limiter := middleware.NewRateLimiter(cfg.RateLimitPerMin, cfg.RateLimitBurst, false)
+	h := NewServer(cfg, db.NewRepository(conn), store, limiter, tmpls, staticFS, nil).Routes()
+
+	t.Run("HTML pages enforce strict CSP without unsafe-inline", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		csp := rec.Header().Get("Content-Security-Policy")
+		if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe-inline") {
+			t.Fatalf("unexpected HTML CSP header: %q", csp)
+		}
+	})
+
+	t.Run("rejects upload with 507 when global storage quota exceeded", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, makeUploadRequest(t, encodeTestPNG(t, 16, 16), ""))
+		if rec.Code != http.StatusInsufficientStorage {
+			t.Fatalf("expected 507 Insufficient Storage, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"testing"
@@ -96,6 +97,55 @@ func TestValidator_Process(t *testing.T) {
 		}
 		if res.Width != 32 || res.Height != 24 || res.Ext != "jpg" || res.MimeType != "image/jpeg" {
 			t.Fatalf("unexpected result: %+v", res)
+		}
+	})
+}
+
+func makeAnimatedGIF(t *testing.T, w, h, frames int) []byte {
+	t.Helper()
+	palette := color.Palette{color.Black, color.White}
+	anim := &gif.GIF{
+		Config: image.Config{
+			ColorModel: palette,
+			Width:      w,
+			Height:     h,
+		},
+	}
+	for i := 0; i < frames; i++ {
+		frame := image.NewPaletted(image.Rect(0, 0, w, h), palette)
+		anim.Image = append(anim.Image, frame)
+		anim.Delay = append(anim.Delay, 10)
+	}
+	var buf bytes.Buffer
+	if err := gif.EncodeAll(&buf, anim); err != nil {
+		t.Fatalf("encode gif: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestValidator_GIFFrameLimit(t *testing.T) {
+	v := Validator{
+		MaxBytes:          10 * 1024 * 1024,
+		MinDimension:      10,
+		MaxPixels:         40_000_000,
+		MaxGIFFrames:      5,
+		MaxGIFTotalPixels: 100_000,
+	}
+
+	t.Run("GIF within frame limit passes", func(t *testing.T) {
+		res, err := v.Process(makeAnimatedGIF(t, 16, 16, 3))
+		if err != nil {
+			t.Fatalf("expected nil error, got %v", err)
+		}
+		if res.Ext != "gif" || res.Width != 16 || res.Height != 16 {
+			t.Fatalf("unexpected gif result: %+v", res)
+		}
+	})
+
+	t.Run("GIF exceeding frame limit rejected before decode", func(t *testing.T) {
+		_, err := v.Process(makeAnimatedGIF(t, 16, 16, 6))
+		if !errors.Is(err, ErrTooManyGIFFrames) {
+			t.Fatalf("expected ErrTooManyGIFFrames, got %v", err)
 		}
 	})
 }

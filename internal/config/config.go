@@ -15,6 +15,7 @@ type Config struct {
 	BaseURL         string
 	TrustProxy      bool
 	MaxUploadBytes  int64
+	MaxStorageBytes int64
 	MinDimension    int
 	MaxPixels       int64
 	DefaultTTL      time.Duration
@@ -26,7 +27,8 @@ type Config struct {
 
 // Load reads configuration from environment variables with sensible defaults.
 func Load() Config {
-	const defaultMaxUploadBytes int64 = 10 * 1024 * 1024 // 10 MB
+	const defaultMaxUploadBytes int64 = 10 * 1024 * 1024    // 10 MB
+	const defaultMaxStorageBytes int64 = 4096 * 1024 * 1024 // 4 GB
 
 	maxUploadBytes := defaultMaxUploadBytes
 	if v := envInt64("MAX_UPLOAD_BYTES", 0); v > 0 {
@@ -35,12 +37,24 @@ func Load() Config {
 		maxUploadBytes = mb * 1024 * 1024
 	}
 
+	maxStorageBytes := defaultMaxStorageBytes
+	if raw := strings.TrimSpace(os.Getenv("MAX_STORAGE_BYTES")); raw != "" {
+		if v, err := strconv.ParseInt(raw, 10, 64); err == nil && v >= 0 {
+			maxStorageBytes = v
+		}
+	} else if raw := strings.TrimSpace(os.Getenv("MAX_STORAGE_MB")); raw != "" {
+		if mb, err := strconv.ParseInt(raw, 10, 64); err == nil && mb >= 0 {
+			maxStorageBytes = mb * 1024 * 1024
+		}
+	}
+
 	cfg := Config{
 		Addr:            envString("ADDR", ":8080"),
 		DataDir:         envString("DATA_DIR", "./data"),
 		BaseURL:         strings.TrimRight(envString("BASE_URL", ""), "/"),
 		TrustProxy:      envBool("TRUST_PROXY", false),
 		MaxUploadBytes:  maxUploadBytes,
+		MaxStorageBytes: maxStorageBytes,
 		MinDimension:    envInt("MIN_DIMENSION", 10),               // 10x10 px
 		MaxPixels:       envInt64("MAX_PIXELS", 40_000_000),        // 40 MP bomb guard
 		DefaultTTL:      envDuration("DEFAULT_TTL", 7*24*time.Hour),

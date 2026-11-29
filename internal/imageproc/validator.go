@@ -19,7 +19,13 @@ var (
 	ErrUnsupportedFormat  = errors.New("unsupported image format; allowed: PNG, JPEG, GIF, WebP")
 	ErrDimensionsTooSmall = errors.New("image dimensions must be at least 10x10 pixels")
 	ErrTooManyPixels      = errors.New("image resolution exceeds maximum allowed pixel count")
+	ErrTooManyGIFFrames   = errors.New("animated GIF exceeds maximum allowed frame count or total pixels")
 	ErrCorruptImage       = errors.New("image file is invalid or corrupted")
+)
+
+const (
+	defaultMaxGIFFrames      = 200
+	defaultMaxGIFTotalPixels = int64(80_000_000)
 )
 
 // ProcessedImage contains validated, sanitized image bytes and metadata.
@@ -33,9 +39,11 @@ type ProcessedImage struct {
 
 // Validator validates and sanitizes uploaded images.
 type Validator struct {
-	MaxBytes     int64
-	MinDimension int
-	MaxPixels    int64
+	MaxBytes          int64
+	MinDimension      int
+	MaxPixels         int64
+	MaxGIFFrames      int
+	MaxGIFTotalPixels int64
 }
 
 // Process validates size, format, dimensions, decodes the image, and strips metadata (EXIF/XMP).
@@ -153,9 +161,24 @@ func (v Validator) processPNG(raw []byte) (ProcessedImage, error) {
 }
 
 func (v Validator) processGIF(raw []byte) (ProcessedImage, error) {
+	maxFrames := v.MaxGIFFrames
+	if maxFrames <= 0 {
+		maxFrames = defaultMaxGIFFrames
+	}
+	maxTotalPixels := v.MaxGIFTotalPixels
+	if maxTotalPixels <= 0 {
+		maxTotalPixels = defaultMaxGIFTotalPixels
+	}
+	if err := checkGIFBounds(raw, maxFrames, maxTotalPixels); err != nil {
+		return ProcessedImage{}, err
+	}
+
 	g, err := gif.DecodeAll(bytes.NewReader(raw))
 	if err != nil || len(g.Image) == 0 {
 		return ProcessedImage{}, ErrCorruptImage
+	}
+	if len(g.Image) > maxFrames {
+		return ProcessedImage{}, ErrTooManyGIFFrames
 	}
 	w, h := g.Config.Width, g.Config.Height
 	if w == 0 || h == 0 {
@@ -181,6 +204,114 @@ func (v Validator) processGIF(raw []byte) (ProcessedImage, error) {
 		Width:    w,
 		Height:   h,
 	}, nil
+}
+
+// checkGIFBounds scans GIF block headers without decompressing LZW data
+// to guard against multi-frame GIF decompression bombs before gif.DecodeAll.
+func checkGIFBounds(data []byte, maxFrames int, maxTotalPixels int64) error {
+	if len(data) < 13 || (string(data[:6]) != "GIF87a" && string(data[:6]) != "GIF89a") {
+		return ErrCorruptImage
+	}
+
+	canvasW := int64(binary.LittleEndian.Uint16(data[6:8]))
+	canvasH := int64(binary.LittleEndian.Uint16(data[8:10]))
+	packed := data[10]
+	pos := 13
+
+	if packed&0x80 != 0 {
+		gctSize := 3 * (1 << ((packed & 0x07) + 1))
+		pos += gctSize
+		if pos > len(data) {
+			return ErrCorruptImage
+		}
+	}
+
+	frames := 0
+	var totalPixels int64
+
+	for pos < len(data) {
+		switch data[pos] {
+		case 0x3B: // Trailer
+			if frames == 0 {
+				return ErrCorruptImage
+			}
+			return nil
+		case 0x2C: // Image Descriptor
+			if pos+10 > len(data) {
+				return ErrCorruptImage
+			}
+			fw := int64(binary.LittleEndian.Uint16(data[pos+5 : pos+7]))
+			fh := int64(binary.LittleEndian.Uint16(data[pos+7 : pos+9]))
+			imgPacked := data[pos+9]
+			pos += 10
+
+			frames++
+			if frames > maxFrames {
+				return ErrTooManyGIFFrames
+			}
+			framePixels := fw * fh
+			canvasPixels := canvasW * canvasH
+			if canvasPixels > framePixels {
+				framePixels = canvasPixels
+			}
+			totalPixels += framePixels
+			if totalPixels > maxTotalPixels {
+				return ErrTooManyGIFFrames
+			}
+
+			if imgPacked&0x80 != 0 {
+				lctSize := 3 * (1 << ((imgPacked & 0x07) + 1))
+				pos += lctSize
+				if pos > len(data) {
+					return ErrCorruptImage
+				}
+			}
+			// Skip LZW minimum code size byte
+			pos++
+			if pos > len(data) {
+				return ErrCorruptImage
+			}
+			nextPos, ok := skipGIFSubBlocks(data, pos)
+			if !ok {
+				return ErrCorruptImage
+			}
+			pos = nextPos
+		case 0x21: // Extension Introducer
+			pos += 2 // introducer + label
+			if pos > len(data) {
+				return ErrCorruptImage
+			}
+			nextPos, ok := skipGIFSubBlocks(data, pos)
+			if !ok {
+				return ErrCorruptImage
+			}
+			pos = nextPos
+		case 0x00: // Tolerate stray padding bytes
+			pos++
+		default:
+			return ErrCorruptImage
+		}
+	}
+
+	if frames == 0 {
+		return ErrCorruptImage
+	}
+	return nil
+}
+
+func skipGIFSubBlocks(data []byte, pos int) (int, bool) {
+	for pos < len(data) {
+		blockSize := int(data[pos])
+		pos++
+		if blockSize == 0 {
+			return pos, true
+		}
+		pos += blockSize
+		if pos > len(data) {
+			return pos, false
+		}
+	}
+	return pos, false
 }
 
 func (v Validator) processWebP(raw []byte, width, height int) (ProcessedImage, error) {

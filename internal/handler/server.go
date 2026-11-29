@@ -18,15 +18,17 @@ import (
 
 // Server wires HTTP handlers, templates, and dependencies.
 type Server struct {
-	cfg       config.Config
-	repo      *db.Repository
-	store     storage.Storage
-	validator imageproc.Validator
-	limiter   *middleware.RateLimiter
-	templates *template.Template
-	staticFS  http.Handler
-	logger    *slog.Logger
-	nowFn     func() time.Time
+	cfg           config.Config
+	repo          *db.Repository
+	store         storage.Storage
+	validator     imageproc.Validator
+	limiter       *middleware.RateLimiter
+	deleteLimiter *middleware.RateLimiter
+	decodeSem     chan struct{}
+	templates     *template.Template
+	staticFS      http.Handler
+	logger        *slog.Logger
+	nowFn         func() time.Time
 }
 
 // NewServer creates a new HTTP Server.
@@ -51,11 +53,13 @@ func NewServer(
 			MinDimension: cfg.MinDimension,
 			MaxPixels:    cfg.MaxPixels,
 		},
-		limiter:   limiter,
-		templates: templates,
-		staticFS:  http.FileServer(http.FS(staticAssets)),
-		logger:    logger,
-		nowFn:     time.Now,
+		limiter:       limiter,
+		deleteLimiter: middleware.NewRateLimiter(30, 10, cfg.TrustProxy),
+		decodeSem:     make(chan struct{}, 4),
+		templates:     templates,
+		staticFS:      http.FileServer(http.FS(staticAssets)),
+		logger:        logger,
+		nowFn:         time.Now,
 	}
 }
 
@@ -63,9 +67,10 @@ func NewServer(
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.Handle("GET /favicon.ico", s.staticFS)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", s.staticFS))
 	mux.HandleFunc("POST /api/images", s.limiter.Wrap(s.handleUpload))
-	mux.HandleFunc("DELETE /api/images/{id}", s.handleDelete)
+	mux.HandleFunc("DELETE /api/images/{id}", s.deleteLimiter.Wrap(s.handleDelete))
 	mux.HandleFunc("GET /i/{id}", s.handleView)
 	mux.HandleFunc("GET /raw/{filename}", s.handleRaw)
 	mux.HandleFunc("GET /health", s.handleHealth)

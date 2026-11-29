@@ -17,14 +17,17 @@ type bucket struct {
 	lastSeen time.Time
 }
 
-// RateLimiter implements a per-IP token bucket limiter.
+const defaultMaxBuckets = 50000
+
+// RateLimiter implements a per-IP token bucket limiter with bounded memory.
 type RateLimiter struct {
-	mu           sync.Mutex
-	buckets      map[string]*bucket
-	ratePerSec   float64
-	burst        float64
-	trustProxy   bool
-	nowFn        func() time.Time
+	mu         sync.Mutex
+	buckets    map[string]*bucket
+	ratePerSec float64
+	burst      float64
+	maxBuckets int
+	trustProxy bool
+	nowFn      func() time.Time
 }
 
 // NewRateLimiter creates a per-IP rate limiter.
@@ -37,6 +40,7 @@ func NewRateLimiter(perMinute, burst int, trustProxy bool) *RateLimiter {
 		buckets:    make(map[string]*bucket),
 		ratePerSec: float64(perMinute) / 60.0,
 		burst:      float64(burst),
+		maxBuckets: defaultMaxBuckets,
 		trustProxy: trustProxy,
 		nowFn:      time.Now,
 	}
@@ -61,6 +65,10 @@ func (rl *RateLimiter) evict(maxIdle time.Duration) {
 	now := rl.nowFn()
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
+	rl.evictLocked(now, maxIdle)
+}
+
+func (rl *RateLimiter) evictLocked(now time.Time, maxIdle time.Duration) {
 	for ip, b := range rl.buckets {
 		if now.Sub(b.lastSeen) > maxIdle {
 			delete(rl.buckets, ip)
@@ -80,6 +88,16 @@ func (rl *RateLimiter) Allow(ip string) (bool, int) {
 
 	b, ok := rl.buckets[ip]
 	if !ok {
+		if rl.maxBuckets > 0 && len(rl.buckets) >= rl.maxBuckets {
+			rl.evictLocked(now, 5*time.Minute)
+			// If still at capacity under an IP-flood attack, drop stale entries until under limit.
+			for k := range rl.buckets {
+				if len(rl.buckets) < rl.maxBuckets {
+					break
+				}
+				delete(rl.buckets, k)
+			}
+		}
 		rl.buckets[ip] = &bucket{
 			tokens:   rl.burst - 1,
 			lastSeen: now,
@@ -125,16 +143,23 @@ func (rl *RateLimiter) Wrap(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // ClientIP extracts the client IP address from the request.
+// When trustProxy is true, proxy-overwritten single-IP headers (CF-Connecting-IP, X-Real-IP)
+// take precedence over X-Forwarded-For (rightmost entry) to prevent client-prepended IP spoofing.
 func ClientIP(r *http.Request, trustProxy bool) string {
 	if trustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			if ip := strings.TrimSpace(parts[0]); ip != "" {
-				return ip
-			}
+		if cfIP := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cfIP != "" {
+			return cfIP
 		}
 		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
 			return xri
+		}
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			for i := len(parts) - 1; i >= 0; i-- {
+				if ip := strings.TrimSpace(parts[i]); ip != "" {
+					return ip
+				}
+			}
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

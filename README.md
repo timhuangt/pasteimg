@@ -52,6 +52,8 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go mod tidy && 
 | `TRUST_PROXY` | `false` | 是否信任 `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto` |
 | `MAX_UPLOAD_MB` | `10` | 單檔大小上限（MB，預設 10MB） |
 | `MAX_UPLOAD_BYTES` | `10485760` | 單檔大小上限（bytes，若同時設定優先於 `MAX_UPLOAD_MB`） |
+| `MAX_STORAGE_MB` | `4096` | 全域總儲存空間配額（MB，預設 4GB；設為 `0` 不限） |
+| `MAX_STORAGE_BYTES` | `4294967296` | 全域總儲存空間配額（bytes，優先於 `MAX_STORAGE_MB`） |
 | `MIN_DIMENSION` | `10` | 最小寬高像素 |
 | `DEFAULT_TTL` | `168h` | 預設過期時間（7 天） |
 | `MAX_TTL` | `720h` | 最長過期時間（30 天） |
@@ -109,6 +111,8 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go mod tidy && 
 | `TRUST_PROXY` | `false` | Trust `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto` headers |
 | `MAX_UPLOAD_MB` | `10` | Maximum upload file size in MB (default: 10 MB) |
 | `MAX_UPLOAD_BYTES` | `10485760` | Maximum upload file size in bytes (takes precedence over `MAX_UPLOAD_MB`) |
+| `MAX_STORAGE_MB` | `4096` | Global active storage quota in MB (default: 4 GB; `0` = unlimited) |
+| `MAX_STORAGE_BYTES` | `4294967296` | Global active storage quota in bytes (takes precedence over `MAX_STORAGE_MB`) |
 | `MIN_DIMENSION` | `10` | Minimum image width and height in pixels |
 | `DEFAULT_TTL` | `168h` | Default image retention period (7 days) |
 | `MAX_TTL` | `720h` | Maximum allowed retention period (30 days) |

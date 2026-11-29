@@ -121,9 +121,14 @@ type Messages struct {
 	LangCode string `json:"lang_code"`
 
 	// Shared / Header
-	SiteTitle     string `json:"site_title"`
-	UploadNewBtn  string `json:"upload_new_btn"`
-	LangAriaLabel string `json:"lang_aria_label"`
+	SiteTitle      string `json:"site_title"`
+	UploadNewBtn   string `json:"upload_new_btn"`
+	LangAriaLabel  string `json:"lang_aria_label"`
+	ThemeAriaLabel string `json:"theme_aria_label"`
+	ThemeSystem     string `json:"theme_system"`
+	ThemeLight      string `json:"theme_light"`
+	ThemeDark       string `json:"theme_dark"`
+	GitHubAriaLabel string `json:"github_aria_label"`
 
 	// Index page
 	BadgeFormat    string `json:"badge_format"`
@@ -198,10 +203,15 @@ func (m Messages) JSON() template.JS {
 
 var catalogs = map[string]Messages{
 	LangZhHant: {
-		LangCode:      LangZhHant,
-		SiteTitle:     "PasteImg — 快速圖片分享",
-		UploadNewBtn:  "上傳新圖片",
-		LangAriaLabel: "切換語言",
+		LangCode:       LangZhHant,
+		SiteTitle:      "PasteImg — 快速圖片分享",
+		UploadNewBtn:   "上傳新圖片",
+		LangAriaLabel:  "切換語言",
+		ThemeAriaLabel: "切換深淺色主題",
+		ThemeSystem:     "系統",
+		ThemeLight:      "淺色",
+		ThemeDark:       "深色",
+		GitHubAriaLabel: "在 GitHub 上檢視原始碼",
 
 		BadgeFormat:    "免登入 · 限 %dMB · ≥ %d×%dpx",
 		TTLLabel:       "圖片保存時間：",
@@ -259,10 +269,15 @@ var catalogs = map[string]Messages{
 		ExpiresPrefix:         "到期：",
 	},
 	LangEn: {
-		LangCode:      LangEn,
-		SiteTitle:     "PasteImg — Fast Image Sharing",
-		UploadNewBtn:  "Upload New",
-		LangAriaLabel: "Select language",
+		LangCode:       LangEn,
+		SiteTitle:      "PasteImg — Fast Image Sharing",
+		UploadNewBtn:   "Upload New",
+		LangAriaLabel:  "Select language",
+		ThemeAriaLabel: "Select color theme",
+		ThemeSystem:     "System",
+		ThemeLight:      "Light",
+		ThemeDark:       "Dark",
+		GitHubAriaLabel: "View source on GitHub",
 
 		BadgeFormat:    "No Login · Max %dMB · ≥ %d×%dpx",
 		TTLLabel:       "Keep image for:",
@@ -320,10 +335,15 @@ var catalogs = map[string]Messages{
 		ExpiresPrefix:         "Expires: ",
 	},
 	LangJa: {
-		LangCode:      LangJa,
-		SiteTitle:     "PasteImg — かんたん画像共有",
-		UploadNewBtn:  "新しい画像をアップロード",
-		LangAriaLabel: "言語を選択",
+		LangCode:       LangJa,
+		SiteTitle:      "PasteImg — かんたん画像共有",
+		UploadNewBtn:   "新しい画像をアップロード",
+		LangAriaLabel:  "言語を選択",
+		ThemeAriaLabel: "カラーテーマを選択",
+		ThemeSystem:     "システム",
+		ThemeLight:      "ライト",
+		ThemeDark:       "ダーク",
+		GitHubAriaLabel: "GitHub でソースコードを見る",
 
 		BadgeFormat:    "ログイン不要 · 最大 %dMB · %d×%dpx 以上",
 		TTLLabel:       "画像の保存期間：",

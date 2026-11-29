@@ -30,3 +30,23 @@ func TestLoadMaxUpload(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadMaxStorage(t *testing.T) {
+	t.Run("defaults to 4096MB", func(t *testing.T) {
+		t.Setenv("MAX_STORAGE_BYTES", "")
+		t.Setenv("MAX_STORAGE_MB", "")
+		cfg := Load()
+		if cfg.MaxStorageBytes != 4096*1024*1024 {
+			t.Fatalf("expected 4096MB, got %d", cfg.MaxStorageBytes)
+		}
+	})
+
+	t.Run("zero disables quota", func(t *testing.T) {
+		t.Setenv("MAX_STORAGE_BYTES", "")
+		t.Setenv("MAX_STORAGE_MB", "0")
+		cfg := Load()
+		if cfg.MaxStorageBytes != 0 {
+			t.Fatalf("expected 0, got %d", cfg.MaxStorageBytes)
+		}
+	})
+}

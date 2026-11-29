@@ -7,13 +7,23 @@
     "image/webp",
   ]);
 
-  const cfg = window.PASTEIMG_CONFIG || {
+  function readJSONScript(id) {
+    const el = document.getElementById(id);
+    if (!el || !el.textContent) return null;
+    try {
+      return JSON.parse(el.textContent);
+    } catch {
+      return null;
+    }
+  }
+
+  const cfg = readJSONScript("pasteimg-config") || {
     maxBytes: 10 * 1024 * 1024,
     maxMB: 10,
     minDimension: 10,
   };
 
-  const t = window.PASTEIMG_I18N || {
+  const t = readJSONScript("pasteimg-i18n") || {
     lang_code: "zh-Hant",
     uploading_text: "上傳中...",
     copy_link_btn: "複製連結",
@@ -40,6 +50,38 @@
     return String(templateStr).replace(/\{(\w+)\}/g, (_, k) =>
       vars[k] !== undefined ? String(vars[k]) : ""
     );
+  }
+
+  // Theme switcher (system / light / dark) persisted in localStorage.
+  const THEME_KEY = "pasteimg_theme_v1";
+  const themeSelect = document.getElementById("themeSelect");
+  function applyTheme(mode) {
+    if (mode === "light" || mode === "dark") {
+      document.documentElement.dataset.theme = mode;
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+  }
+  if (themeSelect) {
+    let savedTheme = "system";
+    try {
+      const v = localStorage.getItem(THEME_KEY);
+      if (v === "light" || v === "dark" || v === "system") savedTheme = v;
+    } catch {
+      // Ignore storage errors.
+    }
+    themeSelect.value = savedTheme;
+    applyTheme(savedTheme);
+
+    themeSelect.addEventListener("change", () => {
+      const mode = themeSelect.value;
+      applyTheme(mode);
+      try {
+        localStorage.setItem(THEME_KEY, mode);
+      } catch {
+        // Ignore storage errors.
+      }
+    });
   }
 
   // Language switcher (persists via cookie and reloads without stale ?lang= param).

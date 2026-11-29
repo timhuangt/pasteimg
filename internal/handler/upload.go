@@ -81,6 +81,14 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Bound concurrent image decode operations to cap peak memory usage.
+	select {
+	case s.decodeSem <- struct{}{}:
+		defer func() { <-s.decodeSem }()
+	case <-r.Context().Done():
+		return
+	}
+
 	processed, err := s.validator.Process(raw)
 	if err != nil {
 		switch {
@@ -90,6 +98,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			errors.Is(err, imageproc.ErrUnsupportedFormat),
 			errors.Is(err, imageproc.ErrDimensionsTooSmall),
 			errors.Is(err, imageproc.ErrTooManyPixels),
+			errors.Is(err, imageproc.ErrTooManyGIFFrames),
 			errors.Is(err, imageproc.ErrCorruptImage):
 			writeError(w, http.StatusBadRequest, "invalid_image", err.Error())
 		default:
@@ -99,6 +108,20 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	now := s.nowFn().UTC()
+	if s.cfg.MaxStorageBytes > 0 {
+		usedBytes, err := s.repo.TotalActiveBytes(r.Context(), now)
+		if err != nil {
+			s.logger.Error("check storage quota", "error", err)
+			writeError(w, http.StatusInternalServerError, "db_error", "Failed to check storage quota.")
+			return
+		}
+		if usedBytes+int64(len(processed.Data)) > s.cfg.MaxStorageBytes {
+			writeError(w, http.StatusInsufficientStorage, "storage_quota_exceeded", "Server storage quota exceeded. Please try again later.")
+			return
+		}
+	}
+
 	deleteToken, err := generateHexToken(32)
 	if err != nil {
 		s.logger.Error("generate delete token", "error", err)
@@ -106,7 +129,6 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	now := s.nowFn().UTC()
 	expiresAt := now.Add(ttl)
 
 	var rec db.ImageRecord

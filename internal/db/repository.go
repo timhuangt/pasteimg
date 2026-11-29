@@ -87,6 +87,16 @@ func (r *Repository) DeleteByID(ctx context.Context, id string) error {
 	return nil
 }
 
+// TotalActiveBytes returns the total stored bytes of non-expired images at now.
+func (r *Repository) TotalActiveBytes(ctx context.Context, now time.Time) (int64, error) {
+	const q = `SELECT COALESCE(SUM(size_bytes), 0) FROM images WHERE expires_at > ?`
+	var total int64
+	if err := r.db.QueryRowContext(ctx, q, now.UTC().Unix()).Scan(&total); err != nil {
+		return 0, fmt.Errorf("sum active image bytes: %w", err)
+	}
+	return total, nil
+}
+
 // ListExpired returns up to limit expired image records as of now.
 func (r *Repository) ListExpired(ctx context.Context, now time.Time, limit int) ([]ImageRecord, error) {
 	if limit <= 0 {
