@@ -1,0 +1,391 @@
+package i18n
+
+import (
+	"encoding/json"
+	"html/template"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+const (
+	LangZhHant = "zh-Hant"
+	LangEn     = "en"
+	LangJa     = "ja"
+
+	CookieName = "lang"
+)
+
+// LocaleOption describes a selectable language in the UI.
+type LocaleOption struct {
+	Code  string
+	Label string
+}
+
+// SupportedLocales lists available UI languages in display order.
+var SupportedLocales = []LocaleOption{
+	{Code: LangZhHant, Label: "繁體中文"},
+	{Code: LangEn, Label: "English"},
+	{Code: LangJa, Label: "日本語"},
+}
+
+// Normalize maps a raw language tag to a supported locale code.
+// Returns ("", false) if unsupported.
+func Normalize(raw string) (string, bool) {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	s = strings.ReplaceAll(s, "_", "-")
+	switch {
+	case s == "zh-hant" || s == "zh-tw" || s == "zh-hk" || s == "zh-mo" || s == "zh" || strings.HasPrefix(s, "zh-"):
+		return LangZhHant, true
+	case s == "en" || strings.HasPrefix(s, "en-"):
+		return LangEn, true
+	case s == "ja" || strings.HasPrefix(s, "ja-"):
+		return LangJa, true
+	default:
+		return "", false
+	}
+}
+
+// Detect determines the preferred locale for an HTTP request.
+// Priority: query ?lang= -> cookie "lang" -> Accept-Language header -> default (zh-Hant).
+func Detect(r *http.Request) string {
+	if r == nil {
+		return LangZhHant
+	}
+	if q := r.URL.Query().Get("lang"); q != "" {
+		if lang, ok := Normalize(q); ok {
+			return lang
+		}
+	}
+	if c, err := r.Cookie(CookieName); err == nil {
+		if lang, ok := Normalize(c.Value); ok {
+			return lang
+		}
+	}
+	if accept := r.Header.Get("Accept-Language"); accept != "" {
+		if lang, ok := parseAcceptLanguage(accept); ok {
+			return lang
+		}
+	}
+	return LangZhHant
+}
+
+type langWeight struct {
+	tag string
+	q   float64
+	idx int
+}
+
+func parseAcceptLanguage(header string) (string, bool) {
+	parts := strings.Split(header, ",")
+	candidates := make([]langWeight, 0, len(parts))
+	for i, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		seg := strings.Split(part, ";")
+		tag := strings.TrimSpace(seg[0])
+		q := 1.0
+		for _, param := range seg[1:] {
+			param = strings.TrimSpace(param)
+			if strings.HasPrefix(strings.ToLower(param), "q=") {
+				if parsed, err := strconv.ParseFloat(strings.TrimSpace(param[2:]), 64); err == nil {
+					q = parsed
+				}
+			}
+		}
+		if q > 0 {
+			candidates = append(candidates, langWeight{tag: tag, q: q, idx: i})
+		}
+	}
+
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].q != candidates[j].q {
+			return candidates[i].q > candidates[j].q
+		}
+		return candidates[i].idx < candidates[j].idx
+	})
+
+	for _, c := range candidates {
+		if lang, ok := Normalize(c.tag); ok {
+			return lang, true
+		}
+	}
+	return "", false
+}
+
+// Messages holds all localized strings for a single locale.
+type Messages struct {
+	LangCode string `json:"lang_code"`
+
+	// Shared / Header
+	SiteTitle     string `json:"site_title"`
+	UploadNewBtn  string `json:"upload_new_btn"`
+	LangAriaLabel string `json:"lang_aria_label"`
+
+	// Index page
+	BadgeFormat    string `json:"badge_format"`
+	TTLLabel       string `json:"ttl_label"`
+	TTL1h          string `json:"ttl_1h"`
+	TTL24h         string `json:"ttl_24h"`
+	TTL7d          string `json:"ttl_7d"`
+	TTL30d         string `json:"ttl_30d"`
+	DropAriaLabel  string `json:"drop_aria_label"`
+	DropTitle      string `json:"drop_title"`
+	DropSubPrefix  string `json:"drop_sub_prefix"`
+	DropSubAction  string `json:"drop_sub_action"`
+	DropSubSuffix  string `json:"drop_sub_suffix"`
+	DropHintFormat string `json:"drop_hint_format"`
+	UploadingText  string `json:"uploading_text"`
+
+	// Result & Copy rows
+	ResultHeading string `json:"result_heading"`
+	OpenViewPage  string `json:"open_view_page"`
+	ShareURLLabel string `json:"share_url_label"`
+	RawURLLabel   string `json:"raw_url_label"`
+	MarkdownLabel string `json:"markdown_label"`
+	CopyBtn       string `json:"copy_btn"`
+	CopyLinkBtn   string `json:"copy_link_btn"`
+
+	// Recent uploads
+	RecentHeading string `json:"recent_heading"`
+	ClearRecent   string `json:"clear_recent"`
+	DeleteBtn     string `json:"delete_btn"`
+
+	// View page
+	DimensionsLabel string `json:"dimensions_label"`
+	SizeLabel       string `json:"size_label"`
+	FormatLabel     string `json:"format_label"`
+	ExpiresLabel    string `json:"expires_label"`
+	OpenOriginalBtn string `json:"open_original_btn"`
+	DeleteImageBtn  string `json:"delete_image_btn"`
+
+	// 404 page
+	NotFoundPageTitle string `json:"not_found_page_title"`
+	NotFoundHeading   string `json:"not_found_heading"`
+	NotFoundDesc      string `json:"not_found_desc"`
+	BackHomeBtn       string `json:"back_home_btn"`
+
+	// Frontend JS messages
+	ToastCopied           string `json:"toast_copied"`
+	ToastUploadSuccess    string `json:"toast_upload_success"`
+	ToastDeleted          string `json:"toast_deleted"`
+	ToastDeleteFailed     string `json:"toast_delete_failed"`
+	ConfirmDeleteImage    string `json:"confirm_delete_image"`
+	ConfirmDeleteShort    string `json:"confirm_delete_short"`
+	ErrNoFileSelected     string `json:"err_no_file_selected"`
+	ErrUnsupportedFormat  string `json:"err_unsupported_format"`
+	ErrEmptyFile          string `json:"err_empty_file"`
+	ErrFileTooLarge       string `json:"err_file_too_large"`
+	ErrDimensionsTooSmall string `json:"err_dimensions_too_small"`
+	ErrImageUnreadable    string `json:"err_image_unreadable"`
+	ErrUploadFailedHTTP   string `json:"err_upload_failed_http"`
+	ErrNetwork            string `json:"err_network"`
+	UploadingProgress     string `json:"uploading_progress"`
+	ExpiresPrefix         string `json:"expires_prefix"`
+}
+
+// JSON returns the messages serialized as safe inline JS JSON.
+func (m Messages) JSON() template.JS {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return template.JS("{}")
+	}
+	return template.JS(b)
+}
+
+var catalogs = map[string]Messages{
+	LangZhHant: {
+		LangCode:      LangZhHant,
+		SiteTitle:     "PasteImg — 快速圖片分享",
+		UploadNewBtn:  "上傳新圖片",
+		LangAriaLabel: "切換語言",
+
+		BadgeFormat:    "免登入 · 限 %dMB · ≥ %d×%dpx",
+		TTLLabel:       "圖片保存時間：",
+		TTL1h:          "1 小時",
+		TTL24h:         "24 小時",
+		TTL7d:          "7 天（預設）",
+		TTL30d:         "30 天（最長）",
+		DropAriaLabel:  "上傳圖片區域",
+		DropTitle:      "直接貼上圖片（Ctrl+V / Cmd+V）",
+		DropSubPrefix:  "或將圖片拖曳到此處，或 ",
+		DropSubAction:  "點擊選擇檔案",
+		DropSubSuffix:  "",
+		DropHintFormat: "支援 PNG、JPEG、GIF、WebP · 最大 %d MB · 最小 %d×%d px · 自動清除 EXIF",
+		UploadingText:  "上傳中...",
+
+		ResultHeading: "分享連結已產生",
+		OpenViewPage:  "開啟檢視頁",
+		ShareURLLabel: "分享頁連結",
+		RawURLLabel:   "原圖直連 URL",
+		MarkdownLabel: "Markdown",
+		CopyBtn:       "複製",
+		CopyLinkBtn:   "複製連結",
+
+		RecentHeading: "本機近期上傳紀錄",
+		ClearRecent:   "清除紀錄",
+		DeleteBtn:     "刪除",
+
+		DimensionsLabel: "尺寸：",
+		SizeLabel:       "大小：",
+		FormatLabel:     "格式：",
+		ExpiresLabel:    "到期：",
+		OpenOriginalBtn: "開啟原圖",
+		DeleteImageBtn:  "刪除此圖片",
+
+		NotFoundPageTitle: "找不到圖片 — PasteImg",
+		NotFoundHeading:   "404 — 找不到此圖片",
+		NotFoundDesc:      "圖片可能不存在、已被上傳者刪除，或已超過保存期限並自動清除。",
+		BackHomeBtn:       "回到首頁上傳圖片",
+
+		ToastCopied:           "已複製到剪貼簿",
+		ToastUploadSuccess:    "圖片上傳成功！",
+		ToastDeleted:          "圖片已刪除",
+		ToastDeleteFailed:     "刪除失敗，請稍後再試",
+		ConfirmDeleteImage:    "確定要永久刪除此圖片嗎？",
+		ConfirmDeleteShort:    "確定要刪除此圖片？",
+		ErrNoFileSelected:     "未選擇圖片檔案。",
+		ErrUnsupportedFormat:  "不支援的圖片格式，僅支援 PNG、JPEG、GIF、WebP。",
+		ErrEmptyFile:          "圖片檔案為空。",
+		ErrFileTooLarge:       "圖片大小超過 {maxMB} MB 上限。",
+		ErrDimensionsTooSmall: "圖片尺寸過小（{w}×{h}），必須至少 {min}×{min} px。",
+		ErrImageUnreadable:    "無法讀取圖片，請確認檔案未損毀。",
+		ErrUploadFailedHTTP:   "上傳失敗（HTTP {status}）",
+		ErrNetwork:            "網路錯誤，無法連線至伺服器。",
+		UploadingProgress:     "上傳中 {pct}%",
+		ExpiresPrefix:         "到期：",
+	},
+	LangEn: {
+		LangCode:      LangEn,
+		SiteTitle:     "PasteImg — Fast Image Sharing",
+		UploadNewBtn:  "Upload New",
+		LangAriaLabel: "Select language",
+
+		BadgeFormat:    "No Login · Max %dMB · ≥ %d×%dpx",
+		TTLLabel:       "Keep image for:",
+		TTL1h:          "1 hour",
+		TTL24h:         "24 hours",
+		TTL7d:          "7 days (default)",
+		TTL30d:         "30 days (max)",
+		DropAriaLabel:  "Image upload area",
+		DropTitle:      "Paste an image directly (Ctrl+V / Cmd+V)",
+		DropSubPrefix:  "Or drag and drop here, or ",
+		DropSubAction:  "click to choose a file",
+		DropSubSuffix:  "",
+		DropHintFormat: "Supports PNG, JPEG, GIF, WebP · Max %d MB · Min %d×%d px · EXIF stripped",
+		UploadingText:  "Uploading...",
+
+		ResultHeading: "Share Links Ready",
+		OpenViewPage:  "Open View Page",
+		ShareURLLabel: "Share Page URL",
+		RawURLLabel:   "Direct Image URL",
+		MarkdownLabel: "Markdown",
+		CopyBtn:       "Copy",
+		CopyLinkBtn:   "Copy Link",
+
+		RecentHeading: "Recent Uploads (This Browser)",
+		ClearRecent:   "Clear History",
+		DeleteBtn:     "Delete",
+
+		DimensionsLabel: "Dimensions: ",
+		SizeLabel:       "Size: ",
+		FormatLabel:     "Format: ",
+		ExpiresLabel:    "Expires: ",
+		OpenOriginalBtn: "Open Original",
+		DeleteImageBtn:  "Delete Image",
+
+		NotFoundPageTitle: "Image Not Found — PasteImg",
+		NotFoundHeading:   "404 — Image Not Found",
+		NotFoundDesc:      "This image does not exist, was deleted by its uploader, or has expired.",
+		BackHomeBtn:       "Back to Home",
+
+		ToastCopied:           "Copied to clipboard",
+		ToastUploadSuccess:    "Image uploaded!",
+		ToastDeleted:          "Image deleted",
+		ToastDeleteFailed:     "Failed to delete image. Please try again.",
+		ConfirmDeleteImage:    "Permanently delete this image?",
+		ConfirmDeleteShort:    "Delete this image?",
+		ErrNoFileSelected:     "No image file selected.",
+		ErrUnsupportedFormat:  "Unsupported format. Only PNG, JPEG, GIF, and WebP are allowed.",
+		ErrEmptyFile:          "The image file is empty.",
+		ErrFileTooLarge:       "Image exceeds the {maxMB} MB size limit.",
+		ErrDimensionsTooSmall: "Image dimensions ({w}×{h}) are too small; minimum is {min}×{min} px.",
+		ErrImageUnreadable:    "Unable to read image. Please check that the file is not corrupted.",
+		ErrUploadFailedHTTP:   "Upload failed (HTTP {status})",
+		ErrNetwork:            "Network error. Could not reach the server.",
+		UploadingProgress:     "Uploading {pct}%",
+		ExpiresPrefix:         "Expires: ",
+	},
+	LangJa: {
+		LangCode:      LangJa,
+		SiteTitle:     "PasteImg — かんたん画像共有",
+		UploadNewBtn:  "新しい画像をアップロード",
+		LangAriaLabel: "言語を選択",
+
+		BadgeFormat:    "ログイン不要 · 最大 %dMB · %d×%dpx 以上",
+		TTLLabel:       "画像の保存期間：",
+		TTL1h:          "1 時間",
+		TTL24h:         "24 時間",
+		TTL7d:          "7 日間（デフォルト）",
+		TTL30d:         "30 日間（最長）",
+		DropAriaLabel:  "画像アップロードエリア",
+		DropTitle:      "画像を直接貼り付け（Ctrl+V / Cmd+V）",
+		DropSubPrefix:  "ここにドラッグ＆ドロップ、または ",
+		DropSubAction:  "クリックしてファイルを選択",
+		DropSubSuffix:  "",
+		DropHintFormat: "対応形式：PNG・JPEG・GIF・WebP · 最大 %d MB · 最小 %d×%d px · EXIF 自動削除",
+		UploadingText:  "アップロード中...",
+
+		ResultHeading: "共有リンクを作成しました",
+		OpenViewPage:  "共有ページを開く",
+		ShareURLLabel: "共有ページ URL",
+		RawURLLabel:   "画像直リンク URL",
+		MarkdownLabel: "Markdown",
+		CopyBtn:       "コピー",
+		CopyLinkBtn:   "リンクをコピー",
+
+		RecentHeading: "このブラウザの最近のアップロード",
+		ClearRecent:   "履歴をクリア",
+		DeleteBtn:     "削除",
+
+		DimensionsLabel: "サイズ：",
+		SizeLabel:       "容量：",
+		FormatLabel:     "形式：",
+		ExpiresLabel:    "有効期限：",
+		OpenOriginalBtn: "元画像を開く",
+		DeleteImageBtn:  "この画像を削除",
+
+		NotFoundPageTitle: "画像が見つかりません — PasteImg",
+		NotFoundHeading:   "404 — 画像が見つかりません",
+		NotFoundDesc:      "この画像は存在しないか、投稿者により削除されたか、保存期限が切れています。",
+		BackHomeBtn:       "トップページへ戻る",
+
+		ToastCopied:           "クリップボードにコピーしました",
+		ToastUploadSuccess:    "アップロードが完了しました！",
+		ToastDeleted:          "画像を削除しました",
+		ToastDeleteFailed:     "削除に失敗しました。もう一度お試しください。",
+		ConfirmDeleteImage:    "この画像を完全に削除しますか？",
+		ConfirmDeleteShort:    "この画像を削除しますか？",
+		ErrNoFileSelected:     "画像ファイルが選択されていません。",
+		ErrUnsupportedFormat:  "非対応の画像形式です。PNG・JPEG・GIF・WebP のみ対応しています。",
+		ErrEmptyFile:          "画像ファイルが空です。",
+		ErrFileTooLarge:       "画像サイズが上限の {maxMB} MB を超えています。",
+		ErrDimensionsTooSmall: "画像サイズが小さすぎます（{w}×{h}）。最小 {min}×{min} px 以上が必要です。",
+		ErrImageUnreadable:    "画像を読み込めませんでした。ファイルが破損していないか確認してください。",
+		ErrUploadFailedHTTP:   "アップロードに失敗しました（HTTP {status}）",
+		ErrNetwork:            "ネットワークエラーが発生しました。サーバーに接続できません。",
+		UploadingProgress:     "アップロード中 {pct}%",
+		ExpiresPrefix:         "有効期限：",
+	},
+}
+
+// Get returns the Messages catalog for the given locale code (falling back to zh-Hant).
+func Get(lang string) Messages {
+	if m, ok := catalogs[lang]; ok {
+		return m
+	}
+	return catalogs[LangZhHant]
+}

@@ -1,0 +1,99 @@
+package handler
+
+import (
+	"encoding/json"
+	"html/template"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"pasteimg/internal/config"
+	"pasteimg/internal/db"
+	"pasteimg/internal/imageproc"
+	"pasteimg/internal/middleware"
+	"pasteimg/internal/storage"
+)
+
+// Server wires HTTP handlers, templates, and dependencies.
+type Server struct {
+	cfg       config.Config
+	repo      *db.Repository
+	store     storage.Storage
+	validator imageproc.Validator
+	limiter   *middleware.RateLimiter
+	templates *template.Template
+	staticFS  http.Handler
+	logger    *slog.Logger
+	nowFn     func() time.Time
+}
+
+// NewServer creates a new HTTP Server.
+func NewServer(
+	cfg config.Config,
+	repo *db.Repository,
+	store storage.Storage,
+	limiter *middleware.RateLimiter,
+	templates *template.Template,
+	staticAssets fs.FS,
+	logger *slog.Logger,
+) *Server {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Server{
+		cfg:   cfg,
+		repo:  repo,
+		store: store,
+		validator: imageproc.Validator{
+			MaxBytes:     cfg.MaxUploadBytes,
+			MinDimension: cfg.MinDimension,
+			MaxPixels:    cfg.MaxPixels,
+		},
+		limiter:   limiter,
+		templates: templates,
+		staticFS:  http.FileServer(http.FS(staticAssets)),
+		logger:    logger,
+		nowFn:     time.Now,
+	}
+}
+
+// Routes returns the configured HTTP handler.
+func (s *Server) Routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.Handle("GET /static/", http.StripPrefix("/static/", s.staticFS))
+	mux.HandleFunc("POST /api/images", s.limiter.Wrap(s.handleUpload))
+	mux.HandleFunc("DELETE /api/images/{id}", s.handleDelete)
+	mux.HandleFunc("GET /i/{id}", s.handleView)
+	mux.HandleFunc("GET /raw/{filename}", s.handleRaw)
+	mux.HandleFunc("GET /health", s.handleHealth)
+	return middleware.SecurityHeaders(mux)
+}
+
+func (s *Server) baseURL(r *http.Request) string {
+	if s.cfg.BaseURL != "" {
+		return s.cfg.BaseURL
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	} else if s.cfg.TrustProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]string{
+		"error":   code,
+		"message": message,
+	})
+}

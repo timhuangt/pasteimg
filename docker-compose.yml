@@ -1,0 +1,23 @@
+services:
+  pasteimg:
+    build: .
+    container_name: pasteimg
+    ports:
+      - "8080:8080"
+    environment:
+      ADDR: ":8080"
+      DATA_DIR: "/data"
+      # BASE_URL: "https://img.example.com"
+      # TRUST_PROXY: "true"
+      MAX_UPLOAD_MB: "10"
+      DEFAULT_TTL: "168h"       # 7 days
+      MAX_TTL: "720h"           # 30 days
+      CLEANUP_INTERVAL: "10m"
+      RATE_LIMIT_PER_MIN: "10"
+      RATE_LIMIT_BURST: "5"
+    volumes:
+      - pasteimg_data:/data
+    restart: unless-stopped
+
+volumes:
+  pasteimg_data:

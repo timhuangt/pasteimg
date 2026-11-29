@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{.T.NotFoundPageTitle}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <a class="brand" href="/">PasteImg</a>
+      <div class="header-right">
+        <select id="langSelect" class="select lang-select" aria-label="{{.T.LangAriaLabel}}">
+          {{range .Locales}}
+          <option value="{{.Code}}"{{if eq $.Lang .Code}} selected{{end}}>{{.Label}}</option>
+          {{end}}
+        </select>
+        <a class="btn btn-primary" href="/">{{.T.UploadNewBtn}}</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main">
+    <section class="card notfound-card">
+      <h1>{{.T.NotFoundHeading}}</h1>
+      <p>{{.T.NotFoundDesc}}</p>
+      <a class="btn btn-primary" href="/">{{.T.BackHomeBtn}}</a>
+    </section>
+  </main>
+
+  <script>
+    window.PASTEIMG_I18N = {{.TJSON}};
+  </script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

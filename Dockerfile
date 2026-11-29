@@ -1,0 +1,31 @@
+FROM golang:1.22-alpine AS builder
+
+WORKDIR /src
+
+COPY go.mod ./
+COPY . .
+
+RUN go mod tidy && \
+    CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/pasteimg ./cmd/server
+
+FROM alpine:3.20
+
+RUN apk add --no-cache ca-certificates tzdata && \
+    adduser -D -H -u 10001 appuser && \
+    mkdir -p /data && chown -R appuser:appuser /data
+
+WORKDIR /app
+COPY --from=builder /out/pasteimg /app/pasteimg
+
+USER appuser
+
+ENV ADDR=:8080 \
+    DATA_DIR=/data
+
+EXPOSE 8080
+VOLUME ["/data"]
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/health || exit 1
+
+ENTRYPOINT ["/app/pasteimg"]

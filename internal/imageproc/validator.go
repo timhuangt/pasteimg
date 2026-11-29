@@ -1,0 +1,365 @@
+package imageproc
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"image"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
+
+	"golang.org/x/image/webp"
+)
+
+var (
+	ErrEmptyFile          = errors.New("file is empty")
+	ErrTooLarge           = errors.New("image exceeds maximum allowed size")
+	ErrUnsupportedFormat  = errors.New("unsupported image format; allowed: PNG, JPEG, GIF, WebP")
+	ErrDimensionsTooSmall = errors.New("image dimensions must be at least 10x10 pixels")
+	ErrTooManyPixels      = errors.New("image resolution exceeds maximum allowed pixel count")
+	ErrCorruptImage       = errors.New("image file is invalid or corrupted")
+)
+
+// ProcessedImage contains validated, sanitized image bytes and metadata.
+type ProcessedImage struct {
+	Data     []byte
+	Ext      string
+	MimeType string
+	Width    int
+	Height   int
+}
+
+// Validator validates and sanitizes uploaded images.
+type Validator struct {
+	MaxBytes     int64
+	MinDimension int
+	MaxPixels    int64
+}
+
+// Process validates size, format, dimensions, decodes the image, and strips metadata (EXIF/XMP).
+func (v Validator) Process(raw []byte) (ProcessedImage, error) {
+	if len(raw) == 0 {
+		return ProcessedImage{}, ErrEmptyFile
+	}
+	if int64(len(raw)) > v.MaxBytes {
+		return ProcessedImage{}, ErrTooLarge
+	}
+
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return ProcessedImage{}, ErrUnsupportedFormat
+	}
+
+	switch format {
+	case "png", "jpeg", "gif", "webp":
+	default:
+		return ProcessedImage{}, ErrUnsupportedFormat
+	}
+
+	if cfg.Width < v.MinDimension || cfg.Height < v.MinDimension {
+		return ProcessedImage{}, ErrDimensionsTooSmall
+	}
+	if int64(cfg.Width)*int64(cfg.Height) > v.MaxPixels {
+		return ProcessedImage{}, ErrTooManyPixels
+	}
+
+	switch format {
+	case "jpeg":
+		return v.processJPEG(raw)
+	case "png":
+		return v.processPNG(raw)
+	case "gif":
+		return v.processGIF(raw)
+	case "webp":
+		return v.processWebP(raw, cfg.Width, cfg.Height)
+	default:
+		return ProcessedImage{}, ErrUnsupportedFormat
+	}
+}
+
+func (v Validator) processJPEG(raw []byte) (ProcessedImage, error) {
+	orientation := readJPEGOrientation(raw)
+	img, err := jpeg.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return ProcessedImage{}, ErrCorruptImage
+	}
+
+	img = applyOrientation(img, orientation)
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w < v.MinDimension || h < v.MinDimension {
+		return ProcessedImage{}, ErrDimensionsTooSmall
+	}
+
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 90}); err != nil {
+		return ProcessedImage{}, fmt.Errorf("encode jpeg: %w", err)
+	}
+	if int64(out.Len()) > v.MaxBytes {
+		out.Reset()
+		if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: 80}); err != nil {
+			return ProcessedImage{}, fmt.Errorf("encode jpeg fallback: %w", err)
+		}
+		if int64(out.Len()) > v.MaxBytes {
+			return ProcessedImage{}, ErrTooLarge
+		}
+	}
+
+	return ProcessedImage{
+		Data:     out.Bytes(),
+		Ext:      "jpg",
+		MimeType: "image/jpeg",
+		Width:    w,
+		Height:   h,
+	}, nil
+}
+
+func (v Validator) processPNG(raw []byte) (ProcessedImage, error) {
+	img, err := png.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return ProcessedImage{}, ErrCorruptImage
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w < v.MinDimension || h < v.MinDimension {
+		return ProcessedImage{}, ErrDimensionsTooSmall
+	}
+
+	var out bytes.Buffer
+	enc := png.Encoder{CompressionLevel: png.DefaultCompression}
+	if err := enc.Encode(&out, img); err != nil {
+		return ProcessedImage{}, fmt.Errorf("encode png: %w", err)
+	}
+	if int64(out.Len()) > v.MaxBytes {
+		out.Reset()
+		encBest := png.Encoder{CompressionLevel: png.BestCompression}
+		if err := encBest.Encode(&out, img); err != nil {
+			return ProcessedImage{}, fmt.Errorf("encode png best: %w", err)
+		}
+		if int64(out.Len()) > v.MaxBytes {
+			return ProcessedImage{}, ErrTooLarge
+		}
+	}
+
+	return ProcessedImage{
+		Data:     out.Bytes(),
+		Ext:      "png",
+		MimeType: "image/png",
+		Width:    w,
+		Height:   h,
+	}, nil
+}
+
+func (v Validator) processGIF(raw []byte) (ProcessedImage, error) {
+	g, err := gif.DecodeAll(bytes.NewReader(raw))
+	if err != nil || len(g.Image) == 0 {
+		return ProcessedImage{}, ErrCorruptImage
+	}
+	w, h := g.Config.Width, g.Config.Height
+	if w == 0 || h == 0 {
+		b := g.Image[0].Bounds()
+		w, h = b.Dx(), b.Dy()
+	}
+	if w < v.MinDimension || h < v.MinDimension {
+		return ProcessedImage{}, ErrDimensionsTooSmall
+	}
+
+	var out bytes.Buffer
+	if err := gif.EncodeAll(&out, g); err != nil {
+		return ProcessedImage{}, fmt.Errorf("encode gif: %w", err)
+	}
+	if int64(out.Len()) > v.MaxBytes {
+		return ProcessedImage{}, ErrTooLarge
+	}
+
+	return ProcessedImage{
+		Data:     out.Bytes(),
+		Ext:      "gif",
+		MimeType: "image/gif",
+		Width:    w,
+		Height:   h,
+	}, nil
+}
+
+func (v Validator) processWebP(raw []byte, width, height int) (ProcessedImage, error) {
+	// Full decode validates image integrity.
+	if _, err := webp.Decode(bytes.NewReader(raw)); err != nil {
+		return ProcessedImage{}, ErrCorruptImage
+	}
+
+	cleaned := stripWebPMetadata(raw)
+	if _, err := webp.DecodeConfig(bytes.NewReader(cleaned)); err != nil {
+		// Fall back to original validated WebP if chunk stripping failed.
+		cleaned = raw
+	}
+
+	return ProcessedImage{
+		Data:     cleaned,
+		Ext:      "webp",
+		MimeType: "image/webp",
+		Width:    width,
+		Height:   height,
+	}, nil
+}
+
+// stripWebPMetadata removes EXIF and XMP chunks from a RIFF WebP container
+// and clears the corresponding flags in the VP8X chunk if present.
+func stripWebPMetadata(data []byte) []byte {
+	if len(data) < 12 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return data
+	}
+
+	var out bytes.Buffer
+	out.WriteString("RIFF")
+	out.Write([]byte{0, 0, 0, 0}) // placeholder for RIFF payload size
+	out.WriteString("WEBP")
+
+	offset := 12
+	for offset+8 <= len(data) {
+		chunkID := string(data[offset : offset+4])
+		chunkSize := int(binary.LittleEndian.Uint32(data[offset+4 : offset+8]))
+		paddedSize := chunkSize + (chunkSize & 1)
+		if offset+8+chunkSize > len(data) {
+			return data
+		}
+
+		payload := data[offset+8 : offset+8+chunkSize]
+		if chunkID == "EXIF" || chunkID == "XMP " {
+			offset += 8 + paddedSize
+			continue
+		}
+
+		if chunkID == "VP8X" && len(payload) >= 1 {
+			vp8xCopy := make([]byte, len(payload))
+			copy(vp8xCopy, payload)
+			// Clear EXIF (bit 3 = 0x08) and XMP (bit 2 = 0x04) flags.
+			vp8xCopy[0] &^= 0x08 | 0x04
+			payload = vp8xCopy
+		}
+
+		out.WriteString(chunkID)
+		var sz [4]byte
+		binary.LittleEndian.PutUint32(sz[:], uint32(len(payload)))
+		out.Write(sz[:])
+		out.Write(payload)
+		if len(payload)%2 == 1 {
+			out.WriteByte(0)
+		}
+
+		offset += 8 + paddedSize
+	}
+
+	res := out.Bytes()
+	if len(res) < 12 {
+		return data
+	}
+	binary.LittleEndian.PutUint32(res[4:8], uint32(len(res)-8))
+	return res
+}
+
+// readJPEGOrientation extracts the EXIF Orientation tag (1..8) from JPEG APP1 data.
+// Returns 1 if not present or unreadable.
+func readJPEGOrientation(data []byte) int {
+	if len(data) < 4 || data[0] != 0xFF || data[1] != 0xD8 {
+		return 1
+	}
+	i := 2
+	for i+4 <= len(data) {
+		if data[i] != 0xFF {
+			return 1
+		}
+		marker := data[i+1]
+		if marker == 0xDA || marker == 0xD9 { // SOS or EOI
+			return 1
+		}
+		segLen := int(binary.BigEndian.Uint16(data[i+2 : i+4]))
+		if segLen < 2 || i+2+segLen > len(data) {
+			return 1
+		}
+		if marker == 0xE1 { // APP1
+			seg := data[i+4 : i+2+segLen]
+			if len(seg) > 14 && string(seg[:6]) == "Exif\x00\x00" {
+				if orient := parseTIFFOrientation(seg[6:]); orient >= 1 && orient <= 8 {
+					return orient
+				}
+			}
+		}
+		i += 2 + segLen
+	}
+	return 1
+}
+
+func parseTIFFOrientation(tiff []byte) int {
+	if len(tiff) < 8 {
+		return 1
+	}
+	var order binary.ByteOrder
+	switch string(tiff[:2]) {
+	case "II":
+		order = binary.LittleEndian
+	case "MM":
+		order = binary.BigEndian
+	default:
+		return 1
+	}
+	if order.Uint16(tiff[2:4]) != 42 {
+		return 1
+	}
+	ifdOffset := int(order.Uint32(tiff[4:8]))
+	if ifdOffset < 8 || ifdOffset+2 > len(tiff) {
+		return 1
+	}
+	numEntries := int(order.Uint16(tiff[ifdOffset : ifdOffset+2]))
+	for n := 0; n < numEntries; n++ {
+		entryPos := ifdOffset + 2 + n*12
+		if entryPos+12 > len(tiff) {
+			break
+		}
+		tag := order.Uint16(tiff[entryPos : entryPos+2])
+		if tag == 0x0112 { // Orientation
+			return int(order.Uint16(tiff[entryPos+8 : entryPos+10]))
+		}
+	}
+	return 1
+}
+
+func applyOrientation(src image.Image, orient int) image.Image {
+	if orient <= 1 || orient > 8 {
+		return src
+	}
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+
+	var dst *image.NRGBA
+	switch orient {
+	case 5, 6, 7, 8:
+		dst = image.NewNRGBA(image.Rect(0, 0, h, w))
+	default:
+		dst = image.NewNRGBA(image.Rect(0, 0, w, h))
+	}
+
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := src.At(b.Min.X+x, b.Min.Y+y)
+			switch orient {
+			case 2: // Flip horizontal
+				dst.Set(w-1-x, y, c)
+			case 3: // Rotate 180
+				dst.Set(w-1-x, h-1-y, c)
+			case 4: // Flip vertical
+				dst.Set(x, h-1-y, c)
+			case 5: // Transpose
+				dst.Set(y, x, c)
+			case 6: // Rotate 90 CW
+				dst.Set(h-1-y, x, c)
+			case 7: // Transverse
+				dst.Set(h-1-y, w-1-x, c)
+			case 8: // Rotate 270 CW
+				dst.Set(y, w-1-x, c)
+			}
+		}
+	}
+	return dst
+}

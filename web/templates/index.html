@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{.T.SiteTitle}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <a class="brand" href="/">PasteImg</a>
+      <div class="header-right">
+        <span class="badge">{{.BadgeText}}</span>
+        <select id="langSelect" class="select lang-select" aria-label="{{.T.LangAriaLabel}}">
+          {{range .Locales}}
+          <option value="{{.Code}}"{{if eq $.Lang .Code}} selected{{end}}>{{.Label}}</option>
+          {{end}}
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main">
+    <section class="card upload-card">
+      <div class="ttl-bar">
+        <label for="ttlSelect">{{.T.TTLLabel}}</label>
+        <select id="ttlSelect" class="select">
+          <option value="1h">{{.T.TTL1h}}</option>
+          <option value="24h">{{.T.TTL24h}}</option>
+          <option value="7d" selected>{{.T.TTL7d}}</option>
+          <option value="30d">{{.T.TTL30d}}</option>
+        </select>
+      </div>
+
+      <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="{{.T.DropAriaLabel}}">
+        <input id="fileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+        <div class="drop-icon" aria-hidden="true">📋</div>
+        <h1 class="drop-title">{{.T.DropTitle}}</h1>
+        <p class="drop-sub">{{.T.DropSubPrefix}}<span class="link-text">{{.T.DropSubAction}}</span>{{.T.DropSubSuffix}}</p>
+        <p class="drop-hint">{{.DropHintText}}</p>
+      </div>
+
+      <div id="progressWrap" class="progress-wrap hidden">
+        <div class="progress-track">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+        <span id="progressText" class="progress-text">{{.T.UploadingText}}</span>
+      </div>
+
+      <div id="errorBox" class="alert alert-error hidden" role="alert"></div>
+    </section>
+
+    <section id="resultCard" class="card result-card hidden">
+      <div class="result-header">
+        <h2>{{.T.ResultHeading}}</h2>
+        <a id="openViewLink" class="btn btn-secondary" href="#" target="_blank" rel="noopener">{{.T.OpenViewPage}}</a>
+      </div>
+
+      <div class="result-preview-wrap">
+        <img id="resultPreview" class="result-preview" alt="Uploaded preview">
+        <div id="resultMeta" class="result-meta"></div>
+      </div>
+
+      <div class="copy-rows">
+        <div class="copy-row">
+          <label for="shareUrlInput">{{.T.ShareURLLabel}}</label>
+          <div class="input-group">
+            <input id="shareUrlInput" type="text" readonly>
+            <button type="button" class="btn btn-primary copy-btn" data-target="shareUrlInput">{{.T.CopyBtn}}</button>
+          </div>
+        </div>
+        <div class="copy-row">
+          <label for="rawUrlInput">{{.T.RawURLLabel}}</label>
+          <div class="input-group">
+            <input id="rawUrlInput" type="text" readonly>
+            <button type="button" class="btn btn-secondary copy-btn" data-target="rawUrlInput">{{.T.CopyBtn}}</button>
+          </div>
+        </div>
+        <div class="copy-row">
+          <label for="mdInput">{{.T.MarkdownLabel}}</label>
+          <div class="input-group">
+            <input id="mdInput" type="text" readonly>
+            <button type="button" class="btn btn-secondary copy-btn" data-target="mdInput">{{.T.CopyBtn}}</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="recentSection" class="card recent-card hidden">
+      <div class="result-header">
+        <h2>{{.T.RecentHeading}}</h2>
+        <button id="clearRecentBtn" type="button" class="btn btn-ghost">{{.T.ClearRecent}}</button>
+      </div>
+      <ul id="recentList" class="recent-list"></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script>
+    window.PASTEIMG_CONFIG = {
+      maxBytes: {{.MaxSizeBytes}},
+      maxMB: {{.MaxSizeMB}},
+      minDimension: {{.MinDimension}}
+    };
+    window.PASTEIMG_I18N = {{.TJSON}};
+  </script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

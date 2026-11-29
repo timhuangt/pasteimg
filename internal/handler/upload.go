@@ -1,0 +1,286 @@
+package handler
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"pasteimg/internal/db"
+	"pasteimg/internal/imageproc"
+)
+
+const base62Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+type uploadResponse struct {
+	ID          string `json:"id"`
+	URL         string `json:"url"`
+	RawURL      string `json:"raw_url"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	SizeBytes   int64  `json:"size_bytes"`
+	MimeType    string `json:"mime_type"`
+	CreatedAt   string `json:"created_at"`
+	ExpiresAt   string `json:"expires_at"`
+	DeleteToken string `json:"delete_token"`
+}
+
+func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
+	// Allow slight overhead for multipart headers while capping total body size.
+	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes+1024*1024)
+
+	tooLargeMsg := fmt.Sprintf("Image exceeds the %s size limit.", formatBytes(s.cfg.MaxUploadBytes))
+
+	if err := r.ParseMultipartForm(s.cfg.MaxUploadBytes + 64*1024); err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
+			return
+		}
+		writeError(w, http.StatusBadRequest, "invalid_multipart", "Invalid multipart form request.")
+		return
+	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+
+	ttl, err := parseTTL(r.FormValue("expires_in"), s.cfg.DefaultTTL, s.cfg.MaxTTL)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_ttl", err.Error())
+		return
+	}
+
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "missing_file", "Form field 'file' is required.")
+		return
+	}
+	defer file.Close()
+
+	// Read up to MaxUploadBytes + 1 to detect oversized files reliably.
+	raw, err := io.ReadAll(io.LimitReader(file, s.cfg.MaxUploadBytes+1))
+	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
+			return
+		}
+		writeError(w, http.StatusBadRequest, "read_failed", "Failed to read uploaded file.")
+		return
+	}
+	if int64(len(raw)) > s.cfg.MaxUploadBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
+		return
+	}
+
+	processed, err := s.validator.Process(raw)
+	if err != nil {
+		switch {
+		case errors.Is(err, imageproc.ErrTooLarge):
+			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", err.Error())
+		case errors.Is(err, imageproc.ErrEmptyFile),
+			errors.Is(err, imageproc.ErrUnsupportedFormat),
+			errors.Is(err, imageproc.ErrDimensionsTooSmall),
+			errors.Is(err, imageproc.ErrTooManyPixels),
+			errors.Is(err, imageproc.ErrCorruptImage):
+			writeError(w, http.StatusBadRequest, "invalid_image", err.Error())
+		default:
+			s.logger.Error("image processing error", "error", err)
+			writeError(w, http.StatusInternalServerError, "processing_error", "Failed to process image.")
+		}
+		return
+	}
+
+	deleteToken, err := generateHexToken(32)
+	if err != nil {
+		s.logger.Error("generate delete token", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "Failed to generate token.")
+		return
+	}
+
+	now := s.nowFn().UTC()
+	expiresAt := now.Add(ttl)
+
+	var rec db.ImageRecord
+	var saved bool
+	for attempt := 0; attempt < 5; attempt++ {
+		id, err := generateBase62ID(8)
+		if err != nil {
+			s.logger.Error("generate image id", "error", err)
+			writeError(w, http.StatusInternalServerError, "internal_error", "Failed to generate image ID.")
+			return
+		}
+		storageKey := s.store.KeyFor(id, processed.Ext)
+		if err := s.store.Save(r.Context(), storageKey, processed.Data); err != nil {
+			s.logger.Error("save image blob", "error", err)
+			writeError(w, http.StatusInternalServerError, "storage_error", "Failed to store image.")
+			return
+		}
+
+		rec = db.ImageRecord{
+			ID:              id,
+			Ext:             processed.Ext,
+			MimeType:        processed.MimeType,
+			SizeBytes:       int64(len(processed.Data)),
+			Width:           processed.Width,
+			Height:          processed.Height,
+			StorageKey:      storageKey,
+			DeleteTokenHash: hashToken(deleteToken),
+			CreatedAt:       now,
+			ExpiresAt:       expiresAt,
+		}
+
+		if err := s.repo.Create(r.Context(), rec); err != nil {
+			_ = s.store.Delete(r.Context(), storageKey)
+			if strings.Contains(strings.ToLower(err.Error()), "unique") {
+				continue
+			}
+			s.logger.Error("create image record", "error", err)
+			writeError(w, http.StatusInternalServerError, "db_error", "Failed to save image metadata.")
+			return
+		}
+		saved = true
+		break
+	}
+
+	if !saved {
+		writeError(w, http.StatusInternalServerError, "id_collision", "Failed to allocate unique image ID.")
+		return
+	}
+
+	base := s.baseURL(r)
+	writeJSON(w, http.StatusCreated, uploadResponse{
+		ID:          rec.ID,
+		URL:         fmt.Sprintf("%s/i/%s", base, rec.ID),
+		RawURL:      fmt.Sprintf("%s/raw/%s.%s", base, rec.ID, rec.Ext),
+		Width:       rec.Width,
+		Height:      rec.Height,
+		SizeBytes:   rec.SizeBytes,
+		MimeType:    rec.MimeType,
+		CreatedAt:   rec.CreatedAt.Format(time.RFC3339),
+		ExpiresAt:   rec.ExpiresAt.Format(time.RFC3339),
+		DeleteToken: deleteToken,
+	})
+}
+
+func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !isValidID(id) {
+		writeError(w, http.StatusNotFound, "not_found", "Image not found.")
+		return
+	}
+
+	token := strings.TrimSpace(r.Header.Get("X-Delete-Token"))
+	if token == "" {
+		writeError(w, http.StatusUnauthorized, "missing_token", "X-Delete-Token header is required.")
+		return
+	}
+
+	rec, err := s.repo.GetActiveByID(r.Context(), id, s.nowFn())
+	if errors.Is(err, db.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "Image not found or already expired.")
+		return
+	}
+	if err != nil {
+		s.logger.Error("lookup image for delete", "id", id, "error", err)
+		writeError(w, http.StatusInternalServerError, "db_error", "Failed to look up image.")
+		return
+	}
+
+	providedHash := hashToken(token)
+	if subtle.ConstantTimeCompare([]byte(providedHash), []byte(rec.DeleteTokenHash)) != 1 {
+		writeError(w, http.StatusForbidden, "invalid_token", "Invalid delete token.")
+		return
+	}
+
+	if err := s.store.Delete(r.Context(), rec.StorageKey); err != nil {
+		s.logger.Error("delete image blob", "id", id, "error", err)
+		writeError(w, http.StatusInternalServerError, "storage_error", "Failed to delete image file.")
+		return
+	}
+	if err := s.repo.DeleteByID(r.Context(), rec.ID); err != nil {
+		s.logger.Error("delete image record", "id", id, "error", err)
+		writeError(w, http.StatusInternalServerError, "db_error", "Failed to delete image record.")
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func parseTTL(raw string, defaultTTL, maxTTL time.Duration) (time.Duration, error) {
+	raw = strings.TrimSpace(strings.ToLower(raw))
+	if raw == "" {
+		return defaultTTL, nil
+	}
+
+	var d time.Duration
+	if strings.HasSuffix(raw, "d") {
+		daysStr := strings.TrimSuffix(raw, "d")
+		days, err := strconv.Atoi(daysStr)
+		if err != nil || days <= 0 {
+			return 0, fmt.Errorf("invalid expires_in value %q", raw)
+		}
+		d = time.Duration(days) * 24 * time.Hour
+	} else {
+		parsed, err := time.ParseDuration(raw)
+		if err != nil {
+			return 0, fmt.Errorf("invalid expires_in value %q (examples: 1h, 24h, 7d, 30d)", raw)
+		}
+		d = parsed
+	}
+
+	if d <= 0 {
+		return 0, errors.New("expires_in must be greater than 0")
+	}
+	if d > maxTTL {
+		return 0, fmt.Errorf("expires_in cannot exceed %d days", int(maxTTL.Hours()/24))
+	}
+	return d, nil
+}
+
+func generateBase62ID(length int) (string, error) {
+	maxIdx := big.NewInt(int64(len(base62Alphabet)))
+	out := make([]byte, length)
+	for i := 0; i < length; i++ {
+		n, err := rand.Int(rand.Reader, maxIdx)
+		if err != nil {
+			return "", err
+		}
+		out[i] = base62Alphabet[n.Int64()]
+	}
+	return string(out), nil
+}
+
+func generateHexToken(numBytes int) (string, error) {
+	b := make([]byte, numBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func isValidID(id string) bool {
+	if len(id) < 6 || len(id) > 32 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		if !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) {
+			return false
+		}
+	}
+	return true
+}
