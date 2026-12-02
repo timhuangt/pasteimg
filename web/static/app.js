@@ -21,6 +21,8 @@
     maxBytes: 10 * 1024 * 1024,
     maxMB: 10,
     minDimension: 10,
+    maxPixels: 40000000,
+    maxMP: "40",
   };
 
   const t = readJSONScript("pasteimg-i18n") || {
@@ -39,6 +41,7 @@
     err_empty_file: "圖片檔案為空。",
     err_file_too_large: "圖片大小超過 {maxMB} MB 上限。",
     err_dimensions_too_small: "圖片尺寸過小（{w}×{h}），必須至少 {min}×{min} px。",
+    err_too_many_pixels: "圖片總像素過高（{w}×{h}，約 {mp} MP），超過上限 {maxMP} MP，請縮小尺寸後再上傳。",
     err_image_unreadable: "無法讀取圖片，請確認檔案未損毀。",
     err_upload_failed_http: "上傳失敗（HTTP {status}）",
     err_network: "網路錯誤，無法連線至伺服器。",
@@ -279,6 +282,15 @@
           w: dims.width,
           h: dims.height,
           min: cfg.minDimension,
+        });
+      }
+      const totalPixels = dims.width * dims.height;
+      if (cfg.maxPixels > 0 && totalPixels > cfg.maxPixels) {
+        return fmt(t.err_too_many_pixels, {
+          w: dims.width,
+          h: dims.height,
+          mp: (totalPixels / 1000000).toFixed(1),
+          maxMP: cfg.maxMP || Math.round(cfg.maxPixels / 1000000),
         });
       }
     } catch (err) {

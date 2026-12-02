@@ -4,7 +4,7 @@ WORKDIR /src
 
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
-ARG APP_VERSION=0.5
+ARG APP_VERSION=0.6
 
 COPY go.mod go.sum ./
 RUN go mod download

@@ -30,6 +30,8 @@ type indexViewData struct {
 	MaxSizeBytes int64
 	MaxSizeMB    int64
 	MinDimension int
+	MaxPixels    int64
+	MaxMP        string
 	DefaultDays  int
 	MaxDays      int
 	BadgeText    string
@@ -81,6 +83,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	base := resolvePageLocale(w, r)
 	maxMB := s.cfg.MaxUploadBytes / (1024 * 1024)
 	minDim := s.cfg.MinDimension
+	maxMP := formatMegapixels(s.cfg.MaxPixels)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	data := indexViewData{
@@ -88,10 +91,12 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		MaxSizeBytes: s.cfg.MaxUploadBytes,
 		MaxSizeMB:    maxMB,
 		MinDimension: minDim,
+		MaxPixels:    s.cfg.MaxPixels,
+		MaxMP:        maxMP,
 		DefaultDays:  int(s.cfg.DefaultTTL.Hours() / 24),
 		MaxDays:      int(s.cfg.MaxTTL.Hours() / 24),
 		BadgeText:    fmt.Sprintf(base.T.BadgeFormat, maxMB, minDim, minDim),
-		DropHintText: fmt.Sprintf(base.T.DropHintFormat, maxMB, minDim, minDim),
+		DropHintText: fmt.Sprintf(base.T.DropHintFormat, maxMB, minDim, minDim, maxMP),
 	}
 	if err := s.templates.ExecuteTemplate(w, "index.html", data); err != nil {
 		s.logger.Error("render index template", "error", err)
@@ -216,4 +221,14 @@ func formatBytes(b int64) string {
 	default:
 		return fmt.Sprintf("%d B", b)
 	}
+}
+
+func formatMegapixels(pixels int64) string {
+	if pixels <= 0 {
+		return "0"
+	}
+	if pixels%1_000_000 == 0 {
+		return fmt.Sprintf("%d", pixels/1_000_000)
+	}
+	return fmt.Sprintf("%.1f", float64(pixels)/1_000_000.0)
 }

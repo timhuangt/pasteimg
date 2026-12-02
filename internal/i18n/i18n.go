@@ -184,9 +184,13 @@ type Messages struct {
 	ErrNoFileSelected     string `json:"err_no_file_selected"`
 	ErrUnsupportedFormat  string `json:"err_unsupported_format"`
 	ErrEmptyFile          string `json:"err_empty_file"`
-	ErrFileTooLarge       string `json:"err_file_too_large"`
-	ErrDimensionsTooSmall string `json:"err_dimensions_too_small"`
-	ErrImageUnreadable    string `json:"err_image_unreadable"`
+	ErrFileTooLarge           string `json:"err_file_too_large"`
+	ErrDimensionsTooSmall     string `json:"err_dimensions_too_small"`
+	ErrTooManyPixels          string `json:"err_too_many_pixels"`
+	ErrTooManyPixelsServer    string `json:"err_too_many_pixels_server"`
+	ErrTooManyGIFFramesServer string `json:"err_too_many_gif_frames_server"`
+	ErrStorageQuotaExceeded   string `json:"err_storage_quota_exceeded"`
+	ErrImageUnreadable        string `json:"err_image_unreadable"`
 	ErrUploadFailedHTTP     string `json:"err_upload_failed_http"`
 	ErrNetwork              string `json:"err_network"`
 	ErrClipboardUnsupported string `json:"err_clipboard_unsupported"`
@@ -229,7 +233,7 @@ var catalogs = map[string]Messages{
 		DropSubAction:     "點擊選擇檔案",
 		DropSubSuffix:     "",
 		PasteClipboardBtn: "貼上剪貼簿圖片",
-		DropHintFormat:    "支援 PNG、JPEG、GIF、WebP · 最大 %d MB · 最小 %d×%d px · 自動清除 EXIF",
+		DropHintFormat:    "支援 PNG、JPEG、GIF、WebP · 最大 %d MB · 最小 %d×%d px · 最高 %s MP（總像素） · 自動清除 EXIF",
 		UploadingText:  "上傳中...",
 
 		ResultHeading: "分享連結已產生",
@@ -265,9 +269,13 @@ var catalogs = map[string]Messages{
 		ErrNoFileSelected:     "未選擇圖片檔案。",
 		ErrUnsupportedFormat:  "不支援的圖片格式，僅支援 PNG、JPEG、GIF、WebP。",
 		ErrEmptyFile:          "圖片檔案為空。",
-		ErrFileTooLarge:       "圖片大小超過 {maxMB} MB 上限。",
-		ErrDimensionsTooSmall: "圖片尺寸過小（{w}×{h}），必須至少 {min}×{min} px。",
-		ErrImageUnreadable:    "無法讀取圖片，請確認檔案未損毀。",
+		ErrFileTooLarge:           "圖片大小超過 {maxMB} MB 上限。",
+		ErrDimensionsTooSmall:     "圖片尺寸過小（{w}×{h}），必須至少 {min}×{min} px。",
+		ErrTooManyPixels:          "圖片總像素過高（{w}×{h}，約 {mp} MP），超過上限 {maxMP} MP，請縮小尺寸後再上傳。",
+		ErrTooManyPixelsServer:    "圖片總像素（寬×高）超過上限 %s MP，請縮小尺寸後再上傳。",
+		ErrTooManyGIFFramesServer: "動態 GIF 影格數或總像素超過系統上限，請縮減影格或尺寸後再上傳。",
+		ErrStorageQuotaExceeded:   "伺服器儲存空間已達上限，請稍後再試。",
+		ErrImageUnreadable:        "無法讀取圖片，請確認檔案未損毀。",
 		ErrUploadFailedHTTP:     "上傳失敗（HTTP {status}）",
 		ErrNetwork:              "網路錯誤，無法連線至伺服器。",
 		ErrClipboardUnsupported: "此瀏覽器不支援按鈕讀取剪貼簿（需使用 HTTPS），請改用 Ctrl+V / Cmd+V 或選擇檔案。",
@@ -299,7 +307,7 @@ var catalogs = map[string]Messages{
 		DropSubAction:     "click to choose a file",
 		DropSubSuffix:     "",
 		PasteClipboardBtn: "Paste from Clipboard",
-		DropHintFormat:    "Supports PNG, JPEG, GIF, WebP · Max %d MB · Min %d×%d px · EXIF stripped",
+		DropHintFormat:    "Supports PNG, JPEG, GIF, WebP · Max %d MB · Min %d×%d px · Max %s MP (total pixels) · EXIF stripped",
 		UploadingText:  "Uploading...",
 
 		ResultHeading: "Share Links Ready",
@@ -335,9 +343,13 @@ var catalogs = map[string]Messages{
 		ErrNoFileSelected:     "No image file selected.",
 		ErrUnsupportedFormat:  "Unsupported format. Only PNG, JPEG, GIF, and WebP are allowed.",
 		ErrEmptyFile:          "The image file is empty.",
-		ErrFileTooLarge:       "Image exceeds the {maxMB} MB size limit.",
-		ErrDimensionsTooSmall: "Image dimensions ({w}×{h}) are too small; minimum is {min}×{min} px.",
-		ErrImageUnreadable:    "Unable to read image. Please check that the file is not corrupted.",
+		ErrFileTooLarge:           "Image exceeds the {maxMB} MB size limit.",
+		ErrDimensionsTooSmall:     "Image dimensions ({w}×{h}) are too small; minimum is {min}×{min} px.",
+		ErrTooManyPixels:          "Image resolution is too high ({w}×{h}, ~{mp} MP), exceeding the {maxMP} MP limit. Please resize and try again.",
+		ErrTooManyPixelsServer:    "Image total pixel count (width × height) exceeds the %s MP limit. Please resize and try again.",
+		ErrTooManyGIFFramesServer: "Animated GIF exceeds the maximum allowed frame count or total pixels.",
+		ErrStorageQuotaExceeded:   "Server storage quota exceeded. Please try again later.",
+		ErrImageUnreadable:        "Unable to read image. Please check that the file is not corrupted.",
 		ErrUploadFailedHTTP:     "Upload failed (HTTP {status})",
 		ErrNetwork:              "Network error. Could not reach the server.",
 		ErrClipboardUnsupported: "Clipboard button is not supported in this browser (requires HTTPS). Use Ctrl+V / Cmd+V or choose a file.",
@@ -369,7 +381,7 @@ var catalogs = map[string]Messages{
 		DropSubAction:     "クリックしてファイルを選択",
 		DropSubSuffix:     "",
 		PasteClipboardBtn: "クリップボードから貼り付け",
-		DropHintFormat:    "対応形式：PNG・JPEG・GIF・WebP · 最大 %d MB · 最小 %d×%d px · EXIF 自動削除",
+		DropHintFormat:    "対応形式：PNG・JPEG・GIF・WebP · 最大 %d MB · 最小 %d×%d px · 最大 %s MP（総画素数） · EXIF 自動削除",
 		UploadingText:  "アップロード中...",
 
 		ResultHeading: "共有リンクを作成しました",
@@ -405,9 +417,13 @@ var catalogs = map[string]Messages{
 		ErrNoFileSelected:     "画像ファイルが選択されていません。",
 		ErrUnsupportedFormat:  "非対応の画像形式です。PNG・JPEG・GIF・WebP のみ対応しています。",
 		ErrEmptyFile:          "画像ファイルが空です。",
-		ErrFileTooLarge:       "画像サイズが上限の {maxMB} MB を超えています。",
-		ErrDimensionsTooSmall: "画像サイズが小さすぎます（{w}×{h}）。最小 {min}×{min} px 以上が必要です。",
-		ErrImageUnreadable:    "画像を読み込めませんでした。ファイルが破損していないか確認してください。",
+		ErrFileTooLarge:           "画像サイズが上限の {maxMB} MB を超えています。",
+		ErrDimensionsTooSmall:     "画像サイズが小さすぎます（{w}×{h}）。最小 {min}×{min} px 以上が必要です。",
+		ErrTooManyPixels:          "画像の総画素数が上限を超えています（{w}×{h}、約 {mp} MP）。最大 {maxMP} MP 以下にリサイズして再試行してください。",
+		ErrTooManyPixelsServer:    "画像の総画素数（幅×高さ）が上限の %s MP を超えています。リサイズしてから再試行してください。",
+		ErrTooManyGIFFramesServer: "アニメーション GIF のフレーム数または総画素数が上限を超えています。",
+		ErrStorageQuotaExceeded:   "サーバーの保存容量上限に達しました。しばらくしてから再試行してください。",
+		ErrImageUnreadable:        "画像を読み込めませんでした。ファイルが破損していないか確認してください。",
 		ErrUploadFailedHTTP:     "アップロードに失敗しました（HTTP {status}）",
 		ErrNetwork:              "ネットワークエラーが発生しました。サーバーに接続できません。",
 		ErrClipboardUnsupported: "このブラウザではボタンからのクリップボード読み取りに対応していません（HTTPS が必要です）。Ctrl+V / Cmd+V またはファイル選択をご利用ください。",

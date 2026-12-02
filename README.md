@@ -114,6 +114,7 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..
 | `MAX_STORAGE_MB` | `4096` | 全域總儲存空間配額（MB，預設 4GB；設為 `0` 不限） |
 | `MAX_STORAGE_BYTES` | `4294967296` | 全域總儲存空間配額（bytes，優先於 `MAX_STORAGE_MB`） |
 | `MIN_DIMENSION` | `10` | 最小寬高像素 |
+| `MAX_PIXELS` | `40000000` | 單張圖片最大總像素（`寬×高`，預設 40 MP） |
 | `DEFAULT_TTL` | `168h` | 預設過期時間（7 天） |
 | `MAX_TTL` | `720h` | 最長過期時間（30 天） |
 | `CLEANUP_INTERVAL` | `10m` | 過期清理排程間隔 |
@@ -232,6 +233,7 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..
 | `MAX_STORAGE_MB` | `4096` | Global active storage quota in MB (default: 4 GB; `0` = unlimited) |
 | `MAX_STORAGE_BYTES` | `4294967296` | Global active storage quota in bytes (takes precedence over `MAX_STORAGE_MB`) |
 | `MIN_DIMENSION` | `10` | Minimum image width and height in pixels |
+| `MAX_PIXELS` | `40000000` | Maximum total pixel count (`width × height`, default: 40 MP) |
 | `DEFAULT_TTL` | `168h` | Default image retention period (7 days) |
 | `MAX_TTL` | `720h` | Maximum allowed retention period (30 days) |
 | `CLEANUP_INTERVAL` | `10m` | Interval for the background expiration cleanup worker |

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"pasteimg/internal/db"
+	"pasteimg/internal/i18n"
 	"pasteimg/internal/imageproc"
 )
 
@@ -89,18 +90,24 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	msgs := i18n.Get(i18n.Detect(r))
 	processed, err := s.validator.Process(raw)
 	if err != nil {
 		switch {
 		case errors.Is(err, imageproc.ErrTooLarge):
-			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", err.Error())
-		case errors.Is(err, imageproc.ErrEmptyFile),
-			errors.Is(err, imageproc.ErrUnsupportedFormat),
-			errors.Is(err, imageproc.ErrDimensionsTooSmall),
-			errors.Is(err, imageproc.ErrTooManyPixels),
-			errors.Is(err, imageproc.ErrTooManyGIFFrames),
-			errors.Is(err, imageproc.ErrCorruptImage):
+			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
+		case errors.Is(err, imageproc.ErrEmptyFile):
+			writeError(w, http.StatusBadRequest, "invalid_image", msgs.ErrEmptyFile)
+		case errors.Is(err, imageproc.ErrUnsupportedFormat):
+			writeError(w, http.StatusBadRequest, "invalid_image", msgs.ErrUnsupportedFormat)
+		case errors.Is(err, imageproc.ErrDimensionsTooSmall):
 			writeError(w, http.StatusBadRequest, "invalid_image", err.Error())
+		case errors.Is(err, imageproc.ErrTooManyPixels):
+			writeError(w, http.StatusBadRequest, "invalid_image", fmt.Sprintf(msgs.ErrTooManyPixelsServer, formatMegapixels(s.cfg.MaxPixels)))
+		case errors.Is(err, imageproc.ErrTooManyGIFFrames):
+			writeError(w, http.StatusBadRequest, "invalid_image", msgs.ErrTooManyGIFFramesServer)
+		case errors.Is(err, imageproc.ErrCorruptImage):
+			writeError(w, http.StatusBadRequest, "invalid_image", msgs.ErrImageUnreadable)
 		default:
 			s.logger.Error("image processing error", "error", err)
 			writeError(w, http.StatusInternalServerError, "processing_error", "Failed to process image.")
@@ -117,7 +124,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if usedBytes+int64(len(processed.Data)) > s.cfg.MaxStorageBytes {
-			writeError(w, http.StatusInsufficientStorage, "storage_quota_exceeded", "Server storage quota exceeded. Please try again later.")
+			writeError(w, http.StatusInsufficientStorage, "storage_quota_exceeded", msgs.ErrStorageQuotaExceeded)
 			return
 		}
 	}
