@@ -202,6 +202,9 @@ type Messages struct {
 	// Album & Lightbox
 	ModeSingleBtn          string `json:"mode_single_btn"`
 	ModeAlbumBtn           string `json:"mode_album_btn"`
+	AlbumDropTitle         string `json:"album_drop_title"`
+	AlbumDropSubPrefix     string `json:"album_drop_sub_prefix"`
+	AlbumDropSubAction     string `json:"album_drop_sub_action"`
 	AlbumTitlePlaceholder  string `json:"album_title_placeholder"`
 	AlbumQueueHeading      string `json:"album_queue_heading"`
 	AlbumUploadBtn         string `json:"album_upload_btn"`
@@ -311,6 +314,9 @@ var catalogs = map[string]Messages{
 
 		ModeSingleBtn:          "單張快傳",
 		ModeAlbumBtn:           "建立相簿",
+		AlbumDropTitle:         "拖曳多張圖片到此處建立相簿",
+		AlbumDropSubPrefix:     "或 ",
+		AlbumDropSubAction:     "點擊選擇多張檔案",
 		AlbumTitlePlaceholder:  "相簿標題（選填）",
 		AlbumQueueHeading:      "待上傳相簿圖片",
 		AlbumUploadBtn:         "建立並上傳相簿",
@@ -409,6 +415,9 @@ var catalogs = map[string]Messages{
 
 		ModeSingleBtn:          "Single Image",
 		ModeAlbumBtn:           "Create Album",
+		AlbumDropTitle:         "Drag and drop multiple images to create an album",
+		AlbumDropSubPrefix:     "Or ",
+		AlbumDropSubAction:     "click to choose multiple files",
 		AlbumTitlePlaceholder:  "Album title (optional)",
 		AlbumQueueHeading:      "Album Upload Queue",
 		AlbumUploadBtn:         "Create & Upload Album",
@@ -432,9 +441,9 @@ var catalogs = map[string]Messages{
 		LightboxNext:           "Next",
 	},
 	LangJa: {
-		LangCode:       LangJa,
-		SiteTitle:      "PasteImg — かんたん画像共有",
-		UploadNewBtn:   "新しい画像をアップロード",
+		LangCode:        LangJa,
+		SiteTitle:       "PasteImg — かんたん画像共有",
+		UploadNewBtn:    "アップロード",
 		LangAriaLabel:  "言語を選択",
 		ThemeAriaLabel: "カラーテーマを選択",
 		ThemeSystem:     "システム",
@@ -507,6 +516,9 @@ var catalogs = map[string]Messages{
 
 		ModeSingleBtn:          "単一画像",
 		ModeAlbumBtn:           "アルバム作成",
+		AlbumDropTitle:         "複数の画像をここにドラッグ＆ドロップしてアルバムを作成",
+		AlbumDropSubPrefix:     "または ",
+		AlbumDropSubAction:     "クリックして複数のファイルを選択",
 		AlbumTitlePlaceholder:  "アルバムタイトル（任意）",
 		AlbumQueueHeading:      "アップロード待ち画像",
 		AlbumUploadBtn:         "アルバムを作成してアップロード",

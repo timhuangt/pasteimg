@@ -64,32 +64,47 @@
     );
   }
 
-  // Theme switcher (system / light / dark) persisted in localStorage.
+  // Theme switcher (system -> light -> dark cycle button) persisted in localStorage.
   const THEME_KEY = "pasteimg_theme_v1";
-  const themeSelect = document.getElementById("themeSelect");
+  const THEME_CYCLE = ["system", "light", "dark"];
+  const THEME_ICONS = { system: "💻", light: "☀️", dark: "🌙" };
+  const themeToggleBtn = document.getElementById("themeToggleBtn");
+
   function applyTheme(mode) {
     if (mode === "light" || mode === "dark") {
       document.documentElement.dataset.theme = mode;
     } else {
       delete document.documentElement.dataset.theme;
     }
-  }
-  if (themeSelect) {
-    let savedTheme = "system";
-    try {
-      const v = localStorage.getItem(THEME_KEY);
-      if (v === "light" || v === "dark" || v === "system") savedTheme = v;
-    } catch {
-      // Ignore storage errors.
+    if (themeToggleBtn) {
+      const labels = {
+        system: t.theme_system || "System",
+        light: t.theme_light || "Light",
+        dark: t.theme_dark || "Dark",
+      };
+      themeToggleBtn.textContent = THEME_ICONS[mode] || THEME_ICONS.system;
+      const tip = `${t.theme_aria_label || "Theme"}: ${labels[mode] || labels.system}`;
+      themeToggleBtn.title = tip;
+      themeToggleBtn.setAttribute("aria-label", tip);
     }
-    themeSelect.value = savedTheme;
-    applyTheme(savedTheme);
+  }
 
-    themeSelect.addEventListener("change", () => {
-      const mode = themeSelect.value;
-      applyTheme(mode);
+  let currentTheme = "system";
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    if (v === "light" || v === "dark" || v === "system") currentTheme = v;
+  } catch {
+    // Ignore storage errors.
+  }
+  applyTheme(currentTheme);
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener("click", () => {
+      const nextIdx = (THEME_CYCLE.indexOf(currentTheme) + 1) % THEME_CYCLE.length;
+      currentTheme = THEME_CYCLE[nextIdx];
+      applyTheme(currentTheme);
       try {
-        localStorage.setItem(THEME_KEY, mode);
+        localStorage.setItem(THEME_KEY, currentTheme);
       } catch {
         // Ignore storage errors.
       }
@@ -402,6 +417,11 @@
   const albumQueueGrid = document.getElementById("albumQueueGrid");
   const albumClearBtn = document.getElementById("albumClearBtn");
   const albumUploadBtn = document.getElementById("albumUploadBtn");
+  const dropIcon = document.getElementById("dropIcon");
+  const dropTitle = document.getElementById("dropTitle");
+  const dropSubPrefix = document.getElementById("dropSubPrefix");
+  const dropSubAction = document.getElementById("dropSubAction");
+  const uploadActions = document.getElementById("uploadActions");
 
   if (!dropZone || !fileInput) return;
 
@@ -411,11 +431,31 @@
 
   function setMode(mode) {
     uploadMode = mode === "album" ? "album" : "single";
+    const isAlbum = uploadMode === "album";
     if (modeSingleBtn && modeAlbumBtn) {
-      modeSingleBtn.classList.toggle("active", uploadMode === "single");
-      modeSingleBtn.setAttribute("aria-selected", String(uploadMode === "single"));
-      modeAlbumBtn.classList.toggle("active", uploadMode === "album");
-      modeAlbumBtn.setAttribute("aria-selected", String(uploadMode === "album"));
+      modeSingleBtn.classList.toggle("active", !isAlbum);
+      modeSingleBtn.setAttribute("aria-selected", String(!isAlbum));
+      modeAlbumBtn.classList.toggle("active", isAlbum);
+      modeAlbumBtn.setAttribute("aria-selected", String(isAlbum));
+    }
+    if (dropIcon) dropIcon.textContent = isAlbum ? "🖼️" : "📋";
+    if (dropTitle) {
+      dropTitle.textContent = isAlbum
+        ? t.album_drop_title || "拖曳多張圖片到此處建立相簿"
+        : t.drop_title || "直接貼上圖片（Ctrl+V / Cmd+V）";
+    }
+    if (dropSubPrefix) {
+      dropSubPrefix.textContent = isAlbum
+        ? t.album_drop_sub_prefix || "或 "
+        : t.drop_sub_prefix || "或將圖片拖曳到此處，或 ";
+    }
+    if (dropSubAction) {
+      dropSubAction.textContent = isAlbum
+        ? t.album_drop_sub_action || "點擊選擇多張檔案"
+        : t.drop_sub_action || "點擊選擇檔案";
+    }
+    if (uploadActions) {
+      uploadActions.classList.toggle("hidden", isAlbum);
     }
     renderAlbumQueue();
   }
@@ -918,22 +958,20 @@
     }
   });
 
-  // Global clipboard paste support (Ctrl+V / Cmd+V).
+  // Global clipboard paste support (Ctrl+V / Cmd+V) — single-image mode only.
   document.addEventListener("paste", (e) => {
-    // Allow pasting text into the album title input normally.
-    if (e.target && e.target.id === "albumTitleInput") return;
+    if (uploadMode !== "single") return;
     const items = e.clipboardData && e.clipboardData.items;
     if (!items) return;
-    const files = [];
     for (let i = 0; i < items.length; i++) {
       if (items[i].type && items[i].type.startsWith("image/")) {
         const file = items[i].getAsFile();
-        if (file) files.push(file);
+        if (file) {
+          e.preventDefault();
+          handleFiles([file]);
+          return;
+        }
       }
-    }
-    if (files.length > 0) {
-      e.preventDefault();
-      handleFiles(files);
     }
   });
 
