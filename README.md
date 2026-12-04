@@ -113,13 +113,14 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..
 | `MAX_UPLOAD_BYTES` | `10485760` | 單檔大小上限（bytes，若同時設定優先於 `MAX_UPLOAD_MB`） |
 | `MAX_STORAGE_MB` | `4096` | 全域總儲存空間配額（MB，預設 4GB；設為 `0` 不限） |
 | `MAX_STORAGE_BYTES` | `4294967296` | 全域總儲存空間配額（bytes，優先於 `MAX_STORAGE_MB`） |
+| `MAX_ALBUM_IMAGES` | `20` | 單本相簿最多圖片張數 |
 | `MIN_DIMENSION` | `10` | 最小寬高像素 |
 | `MAX_PIXELS` | `40000000` | 單張圖片最大總像素（`寬×高`，預設 40 MP） |
 | `DEFAULT_TTL` | `168h` | 預設過期時間（7 天） |
 | `MAX_TTL` | `720h` | 最長過期時間（30 天） |
 | `CLEANUP_INTERVAL` | `10m` | 過期清理排程間隔 |
-| `RATE_LIMIT_PER_MIN` | `10` | 單一 IP 每分鐘上傳次數限制 |
-| `RATE_LIMIT_BURST` | `5` | 單一 IP 突發上傳次數上限 |
+| `RATE_LIMIT_PER_MIN` | `30` | 單一 IP 每分鐘上傳次數限制 |
+| `RATE_LIMIT_BURST` | `20` | 單一 IP 突發上傳次數上限 |
 
 ---
 
@@ -232,10 +233,11 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..
 | `MAX_UPLOAD_BYTES` | `10485760` | Maximum upload file size in bytes (takes precedence over `MAX_UPLOAD_MB`) |
 | `MAX_STORAGE_MB` | `4096` | Global active storage quota in MB (default: 4 GB; `0` = unlimited) |
 | `MAX_STORAGE_BYTES` | `4294967296` | Global active storage quota in bytes (takes precedence over `MAX_STORAGE_MB`) |
+| `MAX_ALBUM_IMAGES` | `20` | Maximum number of images per album |
 | `MIN_DIMENSION` | `10` | Minimum image width and height in pixels |
 | `MAX_PIXELS` | `40000000` | Maximum total pixel count (`width × height`, default: 40 MP) |
 | `DEFAULT_TTL` | `168h` | Default image retention period (7 days) |
 | `MAX_TTL` | `720h` | Maximum allowed retention period (30 days) |
 | `CLEANUP_INTERVAL` | `10m` | Interval for the background expiration cleanup worker |
-| `RATE_LIMIT_PER_MIN` | `10` | Per-IP upload rate limit per minute |
-| `RATE_LIMIT_BURST` | `5` | Per-IP upload burst capacity |
+| `RATE_LIMIT_PER_MIN` | `30` | Per-IP upload rate limit per minute |
+| `RATE_LIMIT_BURST` | `20` | Per-IP upload burst capacity |

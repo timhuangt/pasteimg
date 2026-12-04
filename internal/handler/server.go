@@ -71,8 +71,12 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", s.staticFS))
 	mux.HandleFunc("POST /api/images", s.limiter.Wrap(s.handleUpload))
 	mux.HandleFunc("DELETE /api/images/{id}", s.deleteLimiter.Wrap(s.handleDelete))
+	mux.HandleFunc("POST /api/albums", s.limiter.Wrap(s.handleCreateAlbum))
+	mux.HandleFunc("DELETE /api/albums/{id}", s.deleteLimiter.Wrap(s.handleDeleteAlbum))
 	mux.HandleFunc("GET /i/{id}", s.handleView)
+	mux.HandleFunc("GET /a/{id}", s.handleViewAlbum)
 	mux.HandleFunc("GET /raw/{filename}", s.handleRaw)
+	mux.HandleFunc("GET /thumb/{filename}", s.handleThumb)
 	mux.HandleFunc("GET /health", s.handleHealth)
 	return middleware.SecurityHeaders(mux)
 }

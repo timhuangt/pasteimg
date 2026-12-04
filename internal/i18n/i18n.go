@@ -198,6 +198,31 @@ type Messages struct {
 	ErrClipboardNoImage     string `json:"err_clipboard_no_image"`
 	UploadingProgress       string `json:"uploading_progress"`
 	ExpiresPrefix         string `json:"expires_prefix"`
+
+	// Album & Lightbox
+	ModeSingleBtn          string `json:"mode_single_btn"`
+	ModeAlbumBtn           string `json:"mode_album_btn"`
+	AlbumTitlePlaceholder  string `json:"album_title_placeholder"`
+	AlbumQueueHeading      string `json:"album_queue_heading"`
+	AlbumUploadBtn         string `json:"album_upload_btn"`
+	AlbumClearQueueBtn     string `json:"album_clear_queue_btn"`
+	AlbumUntitledFormat    string `json:"album_untitled_format"`
+	AlbumCountLabel        string `json:"album_count_label"`
+	AlbumTotalSizeLabel    string `json:"album_total_size_label"`
+	AlbumShareURLLabel     string `json:"album_share_url_label"`
+	AlbumAllMarkdownLabel  string `json:"album_all_markdown_label"`
+	AlbumDeleteBtn         string `json:"album_delete_btn"`
+	AlbumOpenBtn           string `json:"album_open_btn"`
+	AlbumEmptyHint         string `json:"album_empty_hint"`
+	AlbumBadge             string `json:"album_badge"`
+	ConfirmDeleteAlbum     string `json:"confirm_delete_album"`
+	ErrAlbumFull           string `json:"err_album_full"`
+	ErrAlbumFullServer     string `json:"err_album_full_server"`
+	ToastAlbumUploaded     string `json:"toast_album_uploaded"`
+	AlbumUploadingProgress string `json:"album_uploading_progress"`
+	LightboxClose          string `json:"lightbox_close"`
+	LightboxPrev           string `json:"lightbox_prev"`
+	LightboxNext           string `json:"lightbox_next"`
 }
 
 // JSON returns the messages serialized as safe inline JS JSON.
@@ -283,6 +308,30 @@ var catalogs = map[string]Messages{
 		ErrClipboardNoImage:     "剪貼簿中沒有可上傳的圖片。",
 		UploadingProgress:       "上傳中 {pct}%",
 		ExpiresPrefix:         "到期：",
+
+		ModeSingleBtn:          "單張快傳",
+		ModeAlbumBtn:           "建立相簿",
+		AlbumTitlePlaceholder:  "相簿標題（選填）",
+		AlbumQueueHeading:      "待上傳相簿圖片",
+		AlbumUploadBtn:         "建立並上傳相簿",
+		AlbumClearQueueBtn:     "清空佇列",
+		AlbumUntitledFormat:    "相簿 %s",
+		AlbumCountLabel:        "圖片數：",
+		AlbumTotalSizeLabel:    "總大小：",
+		AlbumShareURLLabel:     "相簿分享連結",
+		AlbumAllMarkdownLabel:  "全部圖片 Markdown",
+		AlbumDeleteBtn:         "刪除整本相簿",
+		AlbumOpenBtn:           "開啟相簿頁",
+		AlbumEmptyHint:         "此相簿目前沒有圖片。",
+		AlbumBadge:             "相簿",
+		ConfirmDeleteAlbum:     "確定要永久刪除整本相簿與全部圖片嗎？",
+		ErrAlbumFull:           "單本相簿最多只能包含 {max} 張圖片。",
+		ErrAlbumFullServer:     "相簿已達最多 %d 張圖片上限。",
+		ToastAlbumUploaded:     "相簿建立並上傳完成！",
+		AlbumUploadingProgress: "正在上傳第 {cur}/{total} 張（{pct}%）",
+		LightboxClose:          "關閉",
+		LightboxPrev:           "上一張",
+		LightboxNext:           "下一張",
 	},
 	LangEn: {
 		LangCode:       LangEn,
@@ -357,6 +406,30 @@ var catalogs = map[string]Messages{
 		ErrClipboardNoImage:     "No image found in clipboard.",
 		UploadingProgress:       "Uploading {pct}%",
 		ExpiresPrefix:         "Expires: ",
+
+		ModeSingleBtn:          "Single Image",
+		ModeAlbumBtn:           "Create Album",
+		AlbumTitlePlaceholder:  "Album title (optional)",
+		AlbumQueueHeading:      "Album Upload Queue",
+		AlbumUploadBtn:         "Create & Upload Album",
+		AlbumClearQueueBtn:     "Clear Queue",
+		AlbumUntitledFormat:    "Album %s",
+		AlbumCountLabel:        "Images: ",
+		AlbumTotalSizeLabel:    "Total size: ",
+		AlbumShareURLLabel:     "Album Share URL",
+		AlbumAllMarkdownLabel:  "All Images Markdown",
+		AlbumDeleteBtn:         "Delete Album",
+		AlbumOpenBtn:           "Open Album Page",
+		AlbumEmptyHint:         "This album has no images.",
+		AlbumBadge:             "Album",
+		ConfirmDeleteAlbum:     "Permanently delete this entire album and all its images?",
+		ErrAlbumFull:           "An album can contain at most {max} images.",
+		ErrAlbumFullServer:     "Album has reached the maximum limit of %d images.",
+		ToastAlbumUploaded:     "Album created and uploaded!",
+		AlbumUploadingProgress: "Uploading {cur}/{total} ({pct}%)",
+		LightboxClose:          "Close",
+		LightboxPrev:           "Previous",
+		LightboxNext:           "Next",
 	},
 	LangJa: {
 		LangCode:       LangJa,
@@ -431,6 +504,30 @@ var catalogs = map[string]Messages{
 		ErrClipboardNoImage:     "クリップボードに画像が見つかりませんでした。",
 		UploadingProgress:       "アップロード中 {pct}%",
 		ExpiresPrefix:         "有効期限：",
+
+		ModeSingleBtn:          "単一画像",
+		ModeAlbumBtn:           "アルバム作成",
+		AlbumTitlePlaceholder:  "アルバムタイトル（任意）",
+		AlbumQueueHeading:      "アップロード待ち画像",
+		AlbumUploadBtn:         "アルバムを作成してアップロード",
+		AlbumClearQueueBtn:     "クリア",
+		AlbumUntitledFormat:    "アルバム %s",
+		AlbumCountLabel:        "枚数：",
+		AlbumTotalSizeLabel:    "合計容量：",
+		AlbumShareURLLabel:     "アルバム共有 URL",
+		AlbumAllMarkdownLabel:  "全画像 Markdown",
+		AlbumDeleteBtn:         "アルバムを削除",
+		AlbumOpenBtn:           "アルバムページを開く",
+		AlbumEmptyHint:         "このアルバムには画像がありません。",
+		AlbumBadge:             "アルバム",
+		ConfirmDeleteAlbum:     "このアルバムとすべての画像を完全に削除しますか？",
+		ErrAlbumFull:           "アルバムには最大 {max} 枚まで追加できます。",
+		ErrAlbumFullServer:     "アルバムの最大枚数（%d 枚）に達しました。",
+		ToastAlbumUploaded:     "アルバムを作成しました！",
+		AlbumUploadingProgress: "{cur}/{total} 枚目をアップロード中（{pct}%）",
+		LightboxClose:          "閉じる",
+		LightboxPrev:           "前へ",
+		LightboxNext:           "次へ",
 	},
 }
 

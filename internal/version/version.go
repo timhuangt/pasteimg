@@ -4,4 +4,4 @@ package version
 // It can be overridden at build time using:
 //
 //	go build -ldflags "-X pasteimg/internal/version.Version=0.6" ./cmd/server
-var Version = "0.6"
+var Version = "0.7"

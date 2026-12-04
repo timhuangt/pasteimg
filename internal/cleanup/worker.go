@@ -86,6 +86,11 @@ func (w *Worker) CleanOnce(ctx context.Context) (int, error) {
 				w.logger.Warn("failed to delete expired file", "id", rec.ID, "key", rec.StorageKey, "error", err)
 				continue
 			}
+			if rec.ThumbKey != "" {
+				if err := w.store.Delete(ctx, rec.ThumbKey); err != nil {
+					w.logger.Warn("failed to delete expired thumbnail", "id", rec.ID, "key", rec.ThumbKey, "error", err)
+				}
+			}
 			if err := w.repo.DeleteByID(ctx, rec.ID); err != nil {
 				w.logger.Warn("failed to delete expired record", "id", rec.ID, "error", err)
 				continue
@@ -95,7 +100,12 @@ func (w *Worker) CleanOnce(ctx context.Context) (int, error) {
 		}
 
 		if len(expired) < w.batchSize || batchRemoved == 0 {
-			return total, nil
+			break
 		}
 	}
+
+	if _, err := w.repo.DeleteExpiredAlbums(ctx, now); err != nil {
+		w.logger.Warn("failed to delete expired albums", "error", err)
+	}
+	return total, nil
 }

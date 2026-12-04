@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{.DisplayTitle}} — PasteImg</title>
+  <meta property="og:title" content="{{.DisplayTitle}} ({{.ImageCount}})">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{{.URL}}">
+  {{if .CoverRawURL}}
+  <meta property="og:image" content="{{.CoverRawURL}}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="{{.CoverRawURL}}">
+  {{end}}
+  <link rel="icon" href="/static/favicon.ico?v={{.AssetVer}}" type="image/x-icon">
+  <script src="/static/theme-init.js?v={{.AssetVer}}"></script>
+  <link rel="stylesheet" href="/static/style.css?v={{.AssetVer}}">
+</head>
+<body>
+  <header class="header">
+    <div class="container header-inner">
+      <a class="brand" href="/">PasteImg</a>
+      <div class="header-right">
+        <select id="themeSelect" class="select lang-select" aria-label="{{.T.ThemeAriaLabel}}">
+          <option value="system">💻 {{.T.ThemeSystem}}</option>
+          <option value="light">☀️ {{.T.ThemeLight}}</option>
+          <option value="dark">🌙 {{.T.ThemeDark}}</option>
+        </select>
+        <select id="langSelect" class="select lang-select" aria-label="{{.T.LangAriaLabel}}">
+          {{range .Locales}}
+          <option value="{{.Code}}"{{if eq $.Lang .Code}} selected{{end}}>{{.Label}}</option>
+          {{end}}
+        </select>
+        <a class="btn btn-primary" href="/">{{.T.UploadNewBtn}}</a>
+        <a class="icon-link" href="https://github.com/timhuangt/pasteimg" target="_blank" rel="noopener noreferrer" aria-label="{{.T.GitHubAriaLabel}}" title="{{.T.GitHubAriaLabel}}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0.297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.385-1.335-1.755-1.335-1.755-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main">
+    <section class="card album-card" data-album-id="{{.ID}}">
+      <div class="album-header">
+        <div>
+          <h1 class="album-title">{{.DisplayTitle}}</h1>
+          <div class="meta-bar album-meta-bar">
+            <span>{{.T.AlbumCountLabel}}<strong>{{.ImageCount}}</strong></span>
+            <span>{{.T.AlbumTotalSizeLabel}}<strong>{{.TotalSizeHuman}}</strong></span>
+            <span>{{.T.ExpiresLabel}}<strong id="expiresDisplay" data-iso="{{.ExpiresISO}}">{{.ExpiresAt}}</strong></span>
+          </div>
+        </div>
+        <button id="deleteAlbumBtn" type="button" class="btn btn-danger hidden">{{.T.AlbumDeleteBtn}}</button>
+      </div>
+
+      {{if .Images}}
+      <div class="album-grid" id="albumGrid">
+        {{range .Images}}
+        <button type="button" class="album-tile" data-index="{{.Index}}" aria-label="{{.ID}} ({{.Width}}×{{.Height}})">
+          <img src="{{.ThumbURL}}" alt="{{.ID}}" loading="lazy">
+          <span class="album-tile-meta">{{.Width}}×{{.Height}} · {{.SizeHuman}}</span>
+        </button>
+        {{end}}
+      </div>
+      {{else}}
+      <p class="album-empty">{{.T.AlbumEmptyHint}}</p>
+      {{end}}
+
+      <div class="copy-rows album-copy-rows">
+        <div class="copy-row">
+          <label for="albumShareUrl">{{.T.AlbumShareURLLabel}}</label>
+          <div class="input-group">
+            <input id="albumShareUrl" type="text" value="{{.URL}}" readonly>
+            <button type="button" class="btn btn-primary copy-btn" data-target="albumShareUrl">{{.T.CopyBtn}}</button>
+          </div>
+        </div>
+        {{if .AllMarkdown}}
+        <div class="copy-row">
+          <label for="albumAllMd">{{.T.AlbumAllMarkdownLabel}}</label>
+          <div class="input-group">
+            <textarea id="albumAllMd" class="md-textarea" rows="3" readonly>{{.AllMarkdown}}</textarea>
+            <button type="button" class="btn btn-secondary copy-btn" data-target="albumAllMd">{{.T.CopyBtn}}</button>
+          </div>
+        </div>
+        {{end}}
+      </div>
+    </section>
+  </main>
+
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Image Lightbox">
+    <div class="lightbox-top">
+      <span id="lightboxCounter" class="lightbox-counter">1 / 1</span>
+      <div class="lightbox-top-actions">
+        <a id="lightboxOpenRaw" class="btn btn-secondary" href="#" target="_blank" rel="noopener">{{.T.OpenOriginalBtn}}</a>
+        <button id="lightboxClose" type="button" class="btn btn-secondary" aria-label="{{.T.LightboxClose}}">✕</button>
+      </div>
+    </div>
+    <div id="lightboxStage" class="lightbox-stage">
+      <button id="lightboxPrev" type="button" class="lightbox-nav lightbox-prev" aria-label="{{.T.LightboxPrev}}">‹</button>
+      <img id="lightboxImg" class="lightbox-img" alt="">
+      <button id="lightboxNext" type="button" class="lightbox-nav lightbox-next" aria-label="{{.T.LightboxNext}}">›</button>
+    </div>
+    <div id="lightboxCaption" class="lightbox-caption"></div>
+  </div>
+
+  <footer class="footer">
+    <div class="container">PasteImg v{{.Version}}</div>
+  </footer>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script id="pasteimg-album-images" type="application/json">{{.ImagesJSON}}</script>
+  <script id="pasteimg-i18n" type="application/json">{{.TJSON}}</script>
+  <script src="/static/app.js?v={{.AssetVer}}"></script>
+</body>
+</html>

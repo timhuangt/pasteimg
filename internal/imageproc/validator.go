@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
 
+	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/webp"
 )
 
@@ -26,15 +28,17 @@ var (
 const (
 	defaultMaxGIFFrames      = 200
 	defaultMaxGIFTotalPixels = int64(80_000_000)
+	thumbnailMaxDimension    = 480
 )
 
 // ProcessedImage contains validated, sanitized image bytes and metadata.
 type ProcessedImage struct {
-	Data     []byte
-	Ext      string
-	MimeType string
-	Width    int
-	Height   int
+	Data      []byte
+	ThumbData []byte
+	Ext       string
+	MimeType  string
+	Width     int
+	Height    int
 }
 
 // Validator validates and sanitizes uploaded images.
@@ -116,11 +120,12 @@ func (v Validator) processJPEG(raw []byte) (ProcessedImage, error) {
 	}
 
 	return ProcessedImage{
-		Data:     out.Bytes(),
-		Ext:      "jpg",
-		MimeType: "image/jpeg",
-		Width:    w,
-		Height:   h,
+		Data:      out.Bytes(),
+		ThumbData: makeThumbnail(img, thumbnailMaxDimension),
+		Ext:       "jpg",
+		MimeType:  "image/jpeg",
+		Width:     w,
+		Height:    h,
 	}, nil
 }
 
@@ -152,11 +157,12 @@ func (v Validator) processPNG(raw []byte) (ProcessedImage, error) {
 	}
 
 	return ProcessedImage{
-		Data:     out.Bytes(),
-		Ext:      "png",
-		MimeType: "image/png",
-		Width:    w,
-		Height:   h,
+		Data:      out.Bytes(),
+		ThumbData: makeThumbnail(img, thumbnailMaxDimension),
+		Ext:       "png",
+		MimeType:  "image/png",
+		Width:     w,
+		Height:    h,
 	}, nil
 }
 
@@ -198,11 +204,12 @@ func (v Validator) processGIF(raw []byte) (ProcessedImage, error) {
 	}
 
 	return ProcessedImage{
-		Data:     out.Bytes(),
-		Ext:      "gif",
-		MimeType: "image/gif",
-		Width:    w,
-		Height:   h,
+		Data:      out.Bytes(),
+		ThumbData: makeThumbnail(g.Image[0], thumbnailMaxDimension),
+		Ext:       "gif",
+		MimeType:  "image/gif",
+		Width:     w,
+		Height:    h,
 	}, nil
 }
 
@@ -315,8 +322,9 @@ func skipGIFSubBlocks(data []byte, pos int) (int, bool) {
 }
 
 func (v Validator) processWebP(raw []byte, width, height int) (ProcessedImage, error) {
-	// Full decode validates image integrity.
-	if _, err := webp.Decode(bytes.NewReader(raw)); err != nil {
+	// Full decode validates image integrity and lets us build a thumbnail.
+	img, err := webp.Decode(bytes.NewReader(raw))
+	if err != nil {
 		return ProcessedImage{}, ErrCorruptImage
 	}
 
@@ -327,12 +335,53 @@ func (v Validator) processWebP(raw []byte, width, height int) (ProcessedImage, e
 	}
 
 	return ProcessedImage{
-		Data:     cleaned,
-		Ext:      "webp",
-		MimeType: "image/webp",
-		Width:    width,
-		Height:   height,
+		Data:      cleaned,
+		ThumbData: makeThumbnail(img, thumbnailMaxDimension),
+		Ext:       "webp",
+		MimeType:  "image/webp",
+		Width:     width,
+		Height:    height,
 	}, nil
+}
+
+// makeThumbnail generates a lightweight JPEG thumbnail bounded to maxDim on its longest side.
+func makeThumbnail(src image.Image, maxDim int) []byte {
+	if src == nil || maxDim <= 0 {
+		return nil
+	}
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+
+	tw, th := w, h
+	if w > maxDim || h > maxDim {
+		if w >= h {
+			tw = maxDim
+			th = h * maxDim / w
+		} else {
+			th = maxDim
+			tw = w * maxDim / h
+		}
+		if tw < 1 {
+			tw = 1
+		}
+		if th < 1 {
+			th = 1
+		}
+	}
+
+	dst := image.NewRGBA(image.Rect(0, 0, tw, th))
+	// Composite onto a neutral dark-friendly white/light background for transparent PNG/GIF/WebP.
+	xdraw.Draw(dst, dst.Bounds(), &image.Uniform{C: color.White}, image.Point{}, xdraw.Src)
+	xdraw.BiLinear.Scale(dst, dst.Bounds(), src, b, xdraw.Over, nil)
+
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 80}); err != nil {
+		return nil
+	}
+	return buf.Bytes()
 }
 
 // stripWebPMetadata removes EXIF and XMP chunks from a RIFF WebP container

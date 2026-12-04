@@ -23,8 +23,10 @@ const base62Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrst
 
 type uploadResponse struct {
 	ID          string `json:"id"`
+	AlbumID     string `json:"album_id,omitempty"`
 	URL         string `json:"url"`
 	RawURL      string `json:"raw_url"`
+	ThumbURL    string `json:"thumb_url"`
 	Width       int    `json:"width"`
 	Height      int    `json:"height"`
 	SizeBytes   int64  `json:"size_bytes"`
@@ -116,6 +118,52 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := s.nowFn().UTC()
+	expiresAt := now.Add(ttl)
+
+	albumID := strings.TrimSpace(r.FormValue("album_id"))
+	sortOrder := 0
+	if rawOrder := strings.TrimSpace(r.FormValue("sort_order")); rawOrder != "" {
+		if parsed, err := strconv.Atoi(rawOrder); err == nil && parsed >= 0 {
+			sortOrder = parsed
+		}
+	}
+	if albumID != "" {
+		if !isValidID(albumID) {
+			writeError(w, http.StatusNotFound, "album_not_found", "Album not found.")
+			return
+		}
+		albumToken := strings.TrimSpace(r.Header.Get("X-Album-Token"))
+		if albumToken == "" {
+			writeError(w, http.StatusUnauthorized, "missing_album_token", "X-Album-Token header is required.")
+			return
+		}
+		album, err := s.repo.GetActiveAlbumByID(r.Context(), albumID, now)
+		if errors.Is(err, db.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "album_not_found", "Album not found or already expired.")
+			return
+		}
+		if err != nil {
+			s.logger.Error("lookup album for upload", "album_id", albumID, "error", err)
+			writeError(w, http.StatusInternalServerError, "db_error", "Failed to look up album.")
+			return
+		}
+		if subtle.ConstantTimeCompare([]byte(hashToken(albumToken)), []byte(album.DeleteTokenHash)) != 1 {
+			writeError(w, http.StatusForbidden, "invalid_album_token", "Invalid album token.")
+			return
+		}
+		count, err := s.repo.CountAlbumImages(r.Context(), album.ID)
+		if err != nil {
+			s.logger.Error("count album images", "album_id", albumID, "error", err)
+			writeError(w, http.StatusInternalServerError, "db_error", "Failed to verify album capacity.")
+			return
+		}
+		if count >= s.cfg.MaxAlbumImages {
+			writeError(w, http.StatusBadRequest, "album_full", fmt.Sprintf(msgs.ErrAlbumFullServer, s.cfg.MaxAlbumImages))
+			return
+		}
+		expiresAt = album.ExpiresAt
+	}
+
 	if s.cfg.MaxStorageBytes > 0 {
 		usedBytes, err := s.repo.TotalActiveBytes(r.Context(), now)
 		if err != nil {
@@ -136,8 +184,6 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expiresAt := now.Add(ttl)
-
 	var rec db.ImageRecord
 	var saved bool
 	for attempt := 0; attempt < 5; attempt++ {
@@ -154,6 +200,16 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		thumbKey := ""
+		if len(processed.ThumbData) > 0 {
+			tk := s.store.ThumbKeyFor(id)
+			if err := s.store.Save(r.Context(), tk, processed.ThumbData); err != nil {
+				s.logger.Warn("save thumbnail blob failed", "id", id, "error", err)
+			} else {
+				thumbKey = tk
+			}
+		}
+
 		rec = db.ImageRecord{
 			ID:              id,
 			Ext:             processed.Ext,
@@ -162,6 +218,9 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			Width:           processed.Width,
 			Height:          processed.Height,
 			StorageKey:      storageKey,
+			ThumbKey:        thumbKey,
+			AlbumID:         albumID,
+			SortOrder:       sortOrder,
 			DeleteTokenHash: hashToken(deleteToken),
 			CreatedAt:       now,
 			ExpiresAt:       expiresAt,
@@ -169,6 +228,9 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 
 		if err := s.repo.Create(r.Context(), rec); err != nil {
 			_ = s.store.Delete(r.Context(), storageKey)
+			if thumbKey != "" {
+				_ = s.store.Delete(r.Context(), thumbKey)
+			}
 			if strings.Contains(strings.ToLower(err.Error()), "unique") {
 				continue
 			}
@@ -188,8 +250,10 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	base := s.baseURL(r)
 	writeJSON(w, http.StatusCreated, uploadResponse{
 		ID:          rec.ID,
+		AlbumID:     rec.AlbumID,
 		URL:         fmt.Sprintf("%s/i/%s", base, rec.ID),
 		RawURL:      fmt.Sprintf("%s/raw/%s.%s", base, rec.ID, rec.Ext),
+		ThumbURL:    fmt.Sprintf("%s/thumb/%s.jpg", base, rec.ID),
 		Width:       rec.Width,
 		Height:      rec.Height,
 		SizeBytes:   rec.SizeBytes,
@@ -234,6 +298,11 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 		s.logger.Error("delete image blob", "id", id, "error", err)
 		writeError(w, http.StatusInternalServerError, "storage_error", "Failed to delete image file.")
 		return
+	}
+	if rec.ThumbKey != "" {
+		if err := s.store.Delete(r.Context(), rec.ThumbKey); err != nil {
+			s.logger.Warn("delete image thumb", "id", id, "error", err)
+		}
 	}
 	if err := s.repo.DeleteByID(r.Context(), rec.ID); err != nil {
 		s.logger.Error("delete image record", "id", id, "error", err)

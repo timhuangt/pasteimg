@@ -33,18 +33,24 @@
 
   <main class="container main">
     <section class="card upload-card">
-      <div class="ttl-bar">
-        <label for="ttlSelect">{{.T.TTLLabel}}</label>
-        <select id="ttlSelect" class="select">
-          <option value="1h">{{.T.TTL1h}}</option>
-          <option value="24h">{{.T.TTL24h}}</option>
-          <option value="7d" selected>{{.T.TTL7d}}</option>
-          <option value="30d">{{.T.TTL30d}}</option>
-        </select>
+      <div class="upload-top-bar">
+        <div class="mode-switch" role="tablist">
+          <button id="modeSingleBtn" type="button" class="mode-btn active" role="tab" aria-selected="true">{{.T.ModeSingleBtn}}</button>
+          <button id="modeAlbumBtn" type="button" class="mode-btn" role="tab" aria-selected="false">{{.T.ModeAlbumBtn}}</button>
+        </div>
+        <div class="ttl-bar">
+          <label for="ttlSelect">{{.T.TTLLabel}}</label>
+          <select id="ttlSelect" class="select">
+            <option value="1h">{{.T.TTL1h}}</option>
+            <option value="24h">{{.T.TTL24h}}</option>
+            <option value="7d" selected>{{.T.TTL7d}}</option>
+            <option value="30d">{{.T.TTL30d}}</option>
+          </select>
+        </div>
       </div>
 
       <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="{{.T.DropAriaLabel}}">
-        <input id="fileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+        <input id="fileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
         <div class="drop-icon" aria-hidden="true">📋</div>
         <h1 class="drop-title">{{.T.DropTitle}}</h1>
         <p class="drop-sub">{{.T.DropSubPrefix}}<span class="link-text">{{.T.DropSubAction}}</span>{{.T.DropSubSuffix}}</p>
@@ -53,6 +59,18 @@
 
       <div class="upload-actions">
         <button id="pasteClipboardBtn" type="button" class="btn btn-primary paste-btn">📋 {{.T.PasteClipboardBtn}}</button>
+      </div>
+
+      <div id="albumQueueSection" class="album-queue hidden">
+        <div class="album-queue-top">
+          <input id="albumTitleInput" type="text" class="album-title-input" maxlength="100" placeholder="{{.T.AlbumTitlePlaceholder}}">
+          <span id="albumQueueCount" class="album-queue-count">0 / {{.MaxAlbumImages}}</span>
+        </div>
+        <div id="albumQueueGrid" class="album-queue-grid"></div>
+        <div class="album-queue-actions">
+          <button id="albumClearBtn" type="button" class="btn btn-ghost">{{.T.AlbumClearQueueBtn}}</button>
+          <button id="albumUploadBtn" type="button" class="btn btn-primary">{{.T.AlbumUploadBtn}}</button>
+        </div>
       </div>
 
       <div id="progressWrap" class="progress-wrap hidden">
@@ -116,7 +134,7 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script id="pasteimg-config" type="application/json">{"maxBytes":{{.MaxSizeBytes}},"maxMB":{{.MaxSizeMB}},"minDimension":{{.MinDimension}},"maxPixels":{{.MaxPixels}},"maxMP":"{{.MaxMP}}"}</script>
+  <script id="pasteimg-config" type="application/json">{"maxBytes":{{.MaxSizeBytes}},"maxMB":{{.MaxSizeMB}},"minDimension":{{.MinDimension}},"maxPixels":{{.MaxPixels}},"maxMP":"{{.MaxMP}}","maxAlbumImages":{{.MaxAlbumImages}}}</script>
   <script id="pasteimg-i18n" type="application/json">{{.TJSON}}</script>
   <script src="/static/app.js?v={{.AssetVer}}"></script>
 </body>

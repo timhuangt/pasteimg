@@ -11,11 +11,12 @@ services:
       # TRUST_PROXY: "true"
       MAX_UPLOAD_MB: "10"
       MAX_STORAGE_MB: "4096"    # 4 GB global quota (0 = unlimited)
+      MAX_ALBUM_IMAGES: "20"    # max images per album
       DEFAULT_TTL: "168h"       # 7 days
       MAX_TTL: "720h"           # 30 days
       CLEANUP_INTERVAL: "10m"
-      RATE_LIMIT_PER_MIN: "10"
-      RATE_LIMIT_BURST: "5"
+      RATE_LIMIT_PER_MIN: "30"
+      RATE_LIMIT_BURST: "20"
     volumes:
       - pasteimg_data:/data
     restart: unless-stopped

@@ -29,6 +29,7 @@ func setupTestServer(t *testing.T) http.Handler {
 		Addr:            ":0",
 		DataDir:         tmpDir,
 		MaxUploadBytes:  10 * 1024 * 1024,
+		MaxAlbumImages:  2,
 		MinDimension:    10,
 		MaxPixels:       40_000_000,
 		DefaultTTL:      7 * 24 * time.Hour,
@@ -316,4 +317,127 @@ func TestHTMLSecurityHeadersAndStorageQuota(t *testing.T) {
 			t.Fatalf("expected 507 Insufficient Storage, got %d: %s", rec.Code, rec.Body.String())
 		}
 	})
+}
+
+func makeAlbumUploadRequest(t *testing.T, fileBytes []byte, albumID, albumToken string, sortOrder string) *http.Request {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+
+	_ = writer.WriteField("album_id", albumID)
+	_ = writer.WriteField("sort_order", sortOrder)
+	part, err := writer.CreateFormFile("file", "sample.png")
+	if err != nil {
+		t.Fatalf("create form file: %v", err)
+	}
+	if _, err := part.Write(fileBytes); err != nil {
+		t.Fatalf("write file bytes: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/images", &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	if albumToken != "" {
+		req.Header.Set("X-Album-Token", albumToken)
+	}
+	req.RemoteAddr = "127.0.0.1:12345"
+	return req
+}
+
+func TestAlbumLifecycleAndThumbnails(t *testing.T) {
+	h := setupTestServer(t) // MaxAlbumImages = 2
+
+	// 1. Create album.
+	createReq := httptest.NewRequest(http.MethodPost, "/api/albums", strings.NewReader(`{"title":"Trip Photos","expires_in":"7d"}`))
+	createReq.Header.Set("Content-Type", "application/json")
+	createReq.RemoteAddr = "127.0.0.1:12345"
+	createRec := httptest.NewRecorder()
+	h.ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating album, got %d: %s", createRec.Code, createRec.Body.String())
+	}
+
+	var album createAlbumResponse
+	if err := json.Unmarshal(createRec.Body.Bytes(), &album); err != nil {
+		t.Fatalf("unmarshal album response: %v", err)
+	}
+	if album.ID == "" || album.DeleteToken == "" || album.Title != "Trip Photos" {
+		t.Fatalf("unexpected album response: %+v", album)
+	}
+
+	// 2. Upload with wrong album token rejected (403).
+	badRec := httptest.NewRecorder()
+	h.ServeHTTP(badRec, makeAlbumUploadRequest(t, encodeTestPNG(t, 20, 20), album.ID, "bad-token", "0"))
+	if badRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for wrong album token, got %d", badRec.Code)
+	}
+
+	// 3. Upload 2 images (reaching MaxAlbumImages = 2).
+	var uploadedIDs []string
+	for i := 0; i < 2; i++ {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, makeAlbumUploadRequest(t, encodeTestPNG(t, 64, 48), album.ID, album.DeleteToken, string(rune('0'+i))))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("expected 201 for album image %d, got %d: %s", i, rec.Code, rec.Body.String())
+		}
+		var up uploadResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &up); err != nil {
+			t.Fatalf("unmarshal upload: %v", err)
+		}
+		if up.AlbumID != album.ID || up.ThumbURL == "" {
+			t.Fatalf("expected album_id and thumb_url in response: %+v", up)
+		}
+		uploadedIDs = append(uploadedIDs, up.ID)
+	}
+
+	// 4. Third image exceeds MaxAlbumImages (2) -> 400.
+	overRec := httptest.NewRecorder()
+	h.ServeHTTP(overRec, makeAlbumUploadRequest(t, encodeTestPNG(t, 20, 20), album.ID, album.DeleteToken, "2"))
+	if overRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when album is full, got %d", overRec.Code)
+	}
+
+	// 5. Thumbnail endpoint serves JPEG with security headers.
+	thumbRec := httptest.NewRecorder()
+	h.ServeHTTP(thumbRec, httptest.NewRequest(http.MethodGet, "/thumb/"+uploadedIDs[0]+".jpg", nil))
+	if thumbRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on thumbnail, got %d", thumbRec.Code)
+	}
+	if thumbRec.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("expected image/jpeg thumbnail, got %q", thumbRec.Header().Get("Content-Type"))
+	}
+
+	// 6. Album view page renders title, cover og:image, and image IDs.
+	viewRec := httptest.NewRecorder()
+	h.ServeHTTP(viewRec, httptest.NewRequest(http.MethodGet, "/a/"+album.ID, nil))
+	if viewRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on album page, got %d", viewRec.Code)
+	}
+	body := viewRec.Body.String()
+	if !strings.Contains(body, "Trip Photos") || !strings.Contains(body, uploadedIDs[0]) || !strings.Contains(body, uploadedIDs[1]) {
+		t.Fatalf("album view page missing expected title or image IDs")
+	}
+
+	// 7. Delete album removes album, images, and thumbnails.
+	delReq := httptest.NewRequest(http.MethodDelete, "/api/albums/"+album.ID, nil)
+	delReq.Header.Set("X-Delete-Token", album.DeleteToken)
+	delReq.RemoteAddr = "127.0.0.1:12345"
+	delRec := httptest.NewRecorder()
+	h.ServeHTTP(delRec, delReq)
+	if delRec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 deleting album, got %d", delRec.Code)
+	}
+
+	afterAlbum := httptest.NewRecorder()
+	h.ServeHTTP(afterAlbum, httptest.NewRequest(http.MethodGet, "/a/"+album.ID, nil))
+	if afterAlbum.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 after album delete, got %d", afterAlbum.Code)
+	}
+	afterRaw := httptest.NewRecorder()
+	h.ServeHTTP(afterRaw, httptest.NewRequest(http.MethodGet, "/raw/"+uploadedIDs[0]+".png", nil))
+	if afterRaw.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for deleted album image raw, got %d", afterRaw.Code)
+	}
 }

@@ -16,6 +16,7 @@ type Config struct {
 	TrustProxy      bool
 	MaxUploadBytes  int64
 	MaxStorageBytes int64
+	MaxAlbumImages  int
 	MinDimension    int
 	MaxPixels       int64
 	DefaultTTL      time.Duration
@@ -55,13 +56,18 @@ func Load() Config {
 		TrustProxy:      envBool("TRUST_PROXY", false),
 		MaxUploadBytes:  maxUploadBytes,
 		MaxStorageBytes: maxStorageBytes,
+		MaxAlbumImages:  envInt("MAX_ALBUM_IMAGES", 20),
 		MinDimension:    envInt("MIN_DIMENSION", 10),               // 10x10 px
 		MaxPixels:       envInt64("MAX_PIXELS", 40_000_000),        // 40 MP bomb guard
 		DefaultTTL:      envDuration("DEFAULT_TTL", 7*24*time.Hour),
 		MaxTTL:          envDuration("MAX_TTL", 30*24*time.Hour),
 		CleanupInterval: envDuration("CLEANUP_INTERVAL", 10*time.Minute),
-		RateLimitPerMin: envInt("RATE_LIMIT_PER_MIN", 10),
-		RateLimitBurst:  envInt("RATE_LIMIT_BURST", 5),
+		RateLimitPerMin: envInt("RATE_LIMIT_PER_MIN", 30),
+		RateLimitBurst:  envInt("RATE_LIMIT_BURST", 20),
+	}
+
+	if cfg.MaxAlbumImages <= 0 {
+		cfg.MaxAlbumImages = 20
 	}
 
 	if cfg.DefaultTTL <= 0 || cfg.DefaultTTL > cfg.MaxTTL {

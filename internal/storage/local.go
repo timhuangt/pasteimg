@@ -35,6 +35,14 @@ func (l *LocalStorage) KeyFor(id, ext string) string {
 	return id + "." + ext
 }
 
+// ThumbKeyFor builds a sharded relative path for a JPEG thumbnail.
+func (l *LocalStorage) ThumbKeyFor(id string) string {
+	if len(id) >= 4 {
+		return filepath.ToSlash(filepath.Join("thumb", id[0:2], id[2:4], id+".jpg"))
+	}
+	return filepath.ToSlash(filepath.Join("thumb", id+".jpg"))
+}
+
 // Save writes data atomically to the destination path under baseDir.
 func (l *LocalStorage) Save(_ context.Context, key string, data []byte) error {
 	fullPath, err := l.resolvePath(key)

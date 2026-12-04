@@ -27,15 +27,16 @@ type baseViewData struct {
 
 type indexViewData struct {
 	baseViewData
-	MaxSizeBytes int64
-	MaxSizeMB    int64
-	MinDimension int
-	MaxPixels    int64
-	MaxMP        string
-	DefaultDays  int
-	MaxDays      int
-	BadgeText    string
-	DropHintText string
+	MaxSizeBytes   int64
+	MaxSizeMB      int64
+	MinDimension   int
+	MaxPixels      int64
+	MaxMP          string
+	MaxAlbumImages int
+	DefaultDays    int
+	MaxDays        int
+	BadgeText      string
+	DropHintText   string
 }
 
 type imageViewData struct {
@@ -87,16 +88,17 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	data := indexViewData{
-		baseViewData: base,
-		MaxSizeBytes: s.cfg.MaxUploadBytes,
-		MaxSizeMB:    maxMB,
-		MinDimension: minDim,
-		MaxPixels:    s.cfg.MaxPixels,
-		MaxMP:        maxMP,
-		DefaultDays:  int(s.cfg.DefaultTTL.Hours() / 24),
-		MaxDays:      int(s.cfg.MaxTTL.Hours() / 24),
-		BadgeText:    fmt.Sprintf(base.T.BadgeFormat, maxMB, minDim, minDim),
-		DropHintText: fmt.Sprintf(base.T.DropHintFormat, maxMB, minDim, minDim, maxMP),
+		baseViewData:   base,
+		MaxSizeBytes:   s.cfg.MaxUploadBytes,
+		MaxSizeMB:      maxMB,
+		MinDimension:   minDim,
+		MaxPixels:      s.cfg.MaxPixels,
+		MaxMP:          maxMP,
+		MaxAlbumImages: s.cfg.MaxAlbumImages,
+		DefaultDays:    int(s.cfg.DefaultTTL.Hours() / 24),
+		MaxDays:        int(s.cfg.MaxTTL.Hours() / 24),
+		BadgeText:      fmt.Sprintf(base.T.BadgeFormat, maxMB, minDim, minDim),
+		DropHintText:   fmt.Sprintf(base.T.DropHintFormat, maxMB, minDim, minDim, maxMP),
 	}
 	if err := s.templates.ExecuteTemplate(w, "index.html", data); err != nil {
 		s.logger.Error("render index template", "error", err)
