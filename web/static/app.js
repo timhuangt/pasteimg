@@ -35,6 +35,10 @@
     toast_upload_success: "圖片上傳成功！",
     toast_deleted: "圖片已刪除",
     toast_delete_failed: "刪除失敗，請稍後再試",
+    toast_title_updated: "相簿標題已更新",
+    toast_order_saved: "圖片順序已儲存",
+    toast_photo_added: "圖片已加入相簿",
+    toast_update_failed: "更新失敗，請稍後再試",
     confirm_delete_image: "確定要永久刪除此圖片嗎？",
     confirm_delete_short: "確定要刪除此圖片？",
     confirm_delete_album: "確定要永久刪除整本相簿與全部圖片嗎？",
@@ -55,6 +59,10 @@
     album_uploading_progress: "正在上傳第 {cur}/{total} 張（{pct}%）",
     toast_album_uploaded: "相簿建立並上傳完成！",
     album_badge: "相簿",
+    album_reorder_mode_btn: "調整順序",
+    album_reorder_done_btn: "完成排序",
+    album_move_left_btn: "往前移",
+    album_move_right_btn: "往後移",
     expires_prefix: "到期：",
   };
 
@@ -183,6 +191,18 @@
     saveRecent(list);
   }
 
+  function updateRecentAlbum(id, patch) {
+    const list = loadRecent();
+    let changed = false;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === id && list[i].type === "album") {
+        list[i] = { ...list[i], ...patch };
+        changed = true;
+      }
+    }
+    if (changed) saveRecent(list);
+  }
+
   function removeRecent(id, type) {
     const targetType = type || "image";
     const list = loadRecent().filter(
@@ -205,6 +225,109 @@
     if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + " MB";
     if (b >= 1024) return (b / 1024).toFixed(1) + " KB";
     return b + " B";
+  }
+
+  function readImageDimensions(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const dims = { width: img.naturalWidth, height: img.naturalHeight };
+        URL.revokeObjectURL(url);
+        resolve(dims);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error(t.err_image_unreadable));
+      };
+      img.src = url;
+    });
+  }
+
+  async function validateFile(file) {
+    if (!file) return t.err_no_file_selected;
+    if (file.type && !ALLOWED_TYPES.has(file.type)) {
+      return t.err_unsupported_format;
+    }
+    if (file.size === 0) {
+      return t.err_empty_file;
+    }
+    if (file.size > cfg.maxBytes) {
+      return fmt(t.err_file_too_large, { maxMB: cfg.maxMB || 10 });
+    }
+    try {
+      const dims = await readImageDimensions(file);
+      if (dims.width < cfg.minDimension || dims.height < cfg.minDimension) {
+        return fmt(t.err_dimensions_too_small, {
+          w: dims.width,
+          h: dims.height,
+          min: cfg.minDimension,
+        });
+      }
+      const totalPixels = dims.width * dims.height;
+      if (cfg.maxPixels > 0 && totalPixels > cfg.maxPixels) {
+        return fmt(t.err_too_many_pixels, {
+          w: dims.width,
+          h: dims.height,
+          mp: (totalPixels / 1000000).toFixed(1),
+          maxMP: cfg.maxMP || Math.round(cfg.maxPixels / 1000000),
+        });
+      }
+    } catch (err) {
+      return err.message;
+    }
+    return null;
+  }
+
+  function uploadSingleImageXHR(file, ttlValue, extraFields, extraHeaders, onProgress) {
+    return new Promise((resolve, reject) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (ttlValue) {
+        formData.append("expires_in", ttlValue);
+      }
+      if (extraFields) {
+        Object.keys(extraFields).forEach((k) => {
+          if (extraFields[k] !== undefined && extraFields[k] !== null) {
+            formData.append(k, String(extraFields[k]));
+          }
+        });
+      }
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/images");
+      if (extraHeaders) {
+        Object.keys(extraHeaders).forEach((k) => {
+          xhr.setRequestHeader(k, extraHeaders[k]);
+        });
+      }
+
+      xhr.upload.addEventListener("progress", (e) => {
+        if (e.lengthComputable && onProgress) {
+          onProgress(Math.round((e.loaded / e.total) * 100));
+        }
+      });
+
+      xhr.onload = () => {
+        let payload = null;
+        try {
+          payload = JSON.parse(xhr.responseText);
+        } catch {
+          // Non-JSON response
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && payload) {
+          resolve(payload);
+        } else {
+          const msg =
+            (payload && payload.message) ||
+            fmt(t.err_upload_failed_http, { status: xhr.status });
+          reject(new Error(msg));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error(t.err_network));
+      xhr.send(formData);
+    });
   }
 
   // Bind all copy buttons across index, view, and album pages.
@@ -250,7 +373,7 @@
     return;
   }
 
-  // Album view page initialization (Grid + Swipeable Lightbox).
+  // Album view page initialization (Grid + Swipeable Lightbox + Owner Management).
   const albumCard = document.querySelector(".album-card");
   if (albumCard) {
     const expiresEl = document.getElementById("expiresDisplay");
@@ -262,25 +385,10 @@
     const rec = loadRecent().find(
       (x) => x.id === albumId && x.type === "album"
     );
-    const delAlbumBtn = document.getElementById("deleteAlbumBtn");
-    if (rec && rec.delete_token && delAlbumBtn) {
-      delAlbumBtn.classList.remove("hidden");
-      delAlbumBtn.addEventListener("click", async () => {
-        if (!confirm(t.confirm_delete_album)) return;
-        const res = await fetch("/api/albums/" + encodeURIComponent(albumId), {
-          method: "DELETE",
-          headers: { "X-Delete-Token": rec.delete_token },
-        });
-        if (res.ok || res.status === 404) {
-          removeRecent(albumId, "album");
-          window.location.href = "/";
-        } else {
-          showToast(t.toast_delete_failed);
-        }
-      });
-    }
+    const ownerToken = rec && rec.delete_token ? rec.delete_token : "";
 
     const images = readJSONScript("pasteimg-album-images") || [];
+    const albumGrid = document.getElementById("albumGrid");
     const lightbox = document.getElementById("lightbox");
     const lightboxStage = document.getElementById("lightboxStage");
     const lightboxImg = document.getElementById("lightboxImg");
@@ -290,9 +398,9 @@
     const lightboxClose = document.getElementById("lightboxClose");
     const lightboxPrev = document.getElementById("lightboxPrev");
     const lightboxNext = document.getElementById("lightboxNext");
-    const albumGrid = document.getElementById("albumGrid");
 
     let currentIndex = 0;
+    let isReordering = false;
 
     function showLightboxImage(idx) {
       if (!images.length) return;
@@ -310,7 +418,7 @@
     }
 
     function openLightbox(idx) {
-      if (!lightbox || !images.length) return;
+      if (!lightbox || !images.length || isReordering) return;
       showLightboxImage(idx);
       lightbox.classList.remove("hidden");
       document.body.style.overflow = "hidden";
@@ -324,8 +432,11 @@
 
     if (albumGrid) {
       albumGrid.addEventListener("click", (e) => {
+        if (e.target.closest(".tile-delete-btn") || e.target.closest(".tile-reorder-btns")) {
+          return;
+        }
         const tile = e.target.closest(".album-tile");
-        if (!tile) return;
+        if (!tile || isReordering) return;
         const idx = parseInt(tile.dataset.index, 10);
         if (!Number.isNaN(idx)) {
           openLightbox(idx);
@@ -393,6 +504,308 @@
         showLightboxImage(currentIndex + 1);
       }
     });
+
+    // Owner-only management controls on /a/{id}.
+    if (ownerToken) {
+      const ownerBar = document.getElementById("albumOwnerBar");
+      const editTitleBtn = document.getElementById("editAlbumTitleBtn");
+      const titleText = document.getElementById("albumTitleText");
+      const titleEditForm = document.getElementById("albumTitleEditForm");
+      const titleEditInput = document.getElementById("albumTitleEditInput");
+      const cancelTitleBtn = document.getElementById("cancelAlbumTitleBtn");
+      const addPhotosBtn = document.getElementById("addAlbumPhotosBtn");
+      const addInput = document.getElementById("albumAddInput");
+      const toggleReorderBtn = document.getElementById("toggleReorderBtn");
+      const reorderHint = document.getElementById("albumReorderHint");
+      const delAlbumBtn = document.getElementById("deleteAlbumBtn");
+      const albumProgressWrap = document.getElementById("albumProgressWrap");
+      const albumProgressBar = document.getElementById("albumProgressBar");
+      const albumProgressText = document.getElementById("albumProgressText");
+      const albumErrorBox = document.getElementById("albumErrorBox");
+
+      function showAlbumError(msg) {
+        if (!albumErrorBox) return;
+        albumErrorBox.textContent = msg;
+        albumErrorBox.classList.remove("hidden");
+      }
+
+      function clearAlbumError() {
+        if (!albumErrorBox) return;
+        albumErrorBox.textContent = "";
+        albumErrorBox.classList.add("hidden");
+      }
+
+      if (ownerBar) ownerBar.classList.remove("hidden");
+      if (editTitleBtn) editTitleBtn.classList.remove("hidden");
+      if (toggleReorderBtn && images.length < 2) {
+        toggleReorderBtn.classList.add("hidden");
+      }
+      if (addPhotosBtn && images.length >= (cfg.maxAlbumImages || 20)) {
+        addPhotosBtn.disabled = true;
+      }
+
+      // 1. Delete entire album.
+      if (delAlbumBtn) {
+        delAlbumBtn.addEventListener("click", async () => {
+          if (!confirm(t.confirm_delete_album)) return;
+          const res = await fetch("/api/albums/" + encodeURIComponent(albumId), {
+            method: "DELETE",
+            headers: { "X-Delete-Token": ownerToken },
+          });
+          if (res.ok || res.status === 404) {
+            removeRecent(albumId, "album");
+            window.location.href = "/";
+          } else {
+            showToast(t.toast_delete_failed);
+          }
+        });
+      }
+
+      // 2. Edit album title inline.
+      if (editTitleBtn && titleEditForm && titleEditInput && cancelTitleBtn) {
+        editTitleBtn.addEventListener("click", () => {
+          titleEditForm.classList.remove("hidden");
+          editTitleBtn.classList.add("hidden");
+          titleEditInput.focus();
+          titleEditInput.select();
+        });
+        cancelTitleBtn.addEventListener("click", () => {
+          titleEditForm.classList.add("hidden");
+          editTitleBtn.classList.remove("hidden");
+        });
+        titleEditForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const newTitle = titleEditInput.value.trim();
+          const res = await fetch("/api/albums/" + encodeURIComponent(albumId), {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Delete-Token": ownerToken,
+            },
+            body: JSON.stringify({ title: newTitle }),
+          });
+          if (res.ok) {
+            const payload = await res.json();
+            titleText.textContent = payload.title || albumId;
+            albumCard.dataset.albumTitle = payload.title || "";
+            updateRecentAlbum(albumId, { title: payload.title || "" });
+            titleEditForm.classList.add("hidden");
+            editTitleBtn.classList.remove("hidden");
+            showToast(t.toast_title_updated);
+          } else {
+            showToast(t.toast_update_failed);
+          }
+        });
+      }
+
+      // 3. Delete single photo in album.
+      if (albumGrid) {
+        albumGrid.querySelectorAll(".tile-delete-btn").forEach((btn) => {
+          btn.classList.remove("hidden");
+          btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            if (!confirm(t.confirm_delete_short)) return;
+            const imgId = btn.dataset.imageId;
+            const res = await fetch(
+              `/api/albums/${encodeURIComponent(albumId)}/images/${encodeURIComponent(imgId)}`,
+              {
+                method: "DELETE",
+                headers: { "X-Delete-Token": ownerToken },
+              }
+            );
+            if (res.ok || res.status === 404) {
+              updateRecentAlbum(albumId, { count: Math.max(0, images.length - 1) });
+              window.location.reload();
+            } else {
+              showToast(t.toast_delete_failed);
+            }
+          });
+        });
+      }
+
+      // 4. Add more photos to existing album (file picker or drag & drop).
+      async function addMorePhotos(fileList) {
+        const files = Array.from(fileList || []).filter(Boolean);
+        if (!files.length) return;
+        clearAlbumError();
+
+        const maxImages = cfg.maxAlbumImages || 20;
+        const remaining = maxImages - images.length;
+        if (remaining <= 0) {
+          showAlbumError(fmt(t.err_album_full, { max: maxImages }));
+          return;
+        }
+
+        const validFiles = [];
+        for (let i = 0; i < files.length; i++) {
+          if (validFiles.length >= remaining) {
+            showAlbumError(fmt(t.err_album_full, { max: maxImages }));
+            break;
+          }
+          const errMsg = await validateFile(files[i]);
+          if (errMsg) {
+            showAlbumError(errMsg);
+            continue;
+          }
+          validFiles.push(files[i]);
+        }
+        if (!validFiles.length) return;
+
+        albumProgressWrap.classList.remove("hidden");
+        albumProgressBar.style.width = "0%";
+        albumProgressText.textContent = t.uploading_text;
+
+        try {
+          const total = validFiles.length;
+          let added = 0;
+          for (let i = 0; i < total; i++) {
+            await uploadSingleImageXHR(
+              validFiles[i],
+              null,
+              { album_id: albumId, sort_order: images.length + i },
+              { "X-Album-Token": ownerToken },
+              (pct) => {
+                const overall = Math.round(((i + pct / 100) / total) * 100);
+                albumProgressBar.style.width = overall + "%";
+                albumProgressText.textContent = fmt(t.album_uploading_progress, {
+                  cur: i + 1,
+                  total,
+                  pct,
+                });
+              }
+            );
+            added++;
+          }
+          updateRecentAlbum(albumId, { count: images.length + added });
+          showToast(t.toast_photo_added);
+          window.location.reload();
+        } catch (err) {
+          albumProgressWrap.classList.add("hidden");
+          showAlbumError(err.message);
+        }
+      }
+
+      if (addPhotosBtn && addInput) {
+        addPhotosBtn.addEventListener("click", () => addInput.click());
+        addInput.addEventListener("change", () => {
+          if (addInput.files && addInput.files.length > 0) {
+            addMorePhotos(addInput.files);
+            addInput.value = "";
+          }
+        });
+      }
+
+      ["dragenter", "dragover"].forEach((ev) => {
+        albumCard.addEventListener(ev, (e) => {
+          if (isReordering) return;
+          if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) {
+            e.preventDefault();
+            albumCard.classList.add("drag-over");
+          }
+        });
+      });
+      ["dragleave", "drop"].forEach((ev) => {
+        albumCard.addEventListener(ev, (e) => {
+          albumCard.classList.remove("drag-over");
+          if (ev === "drop" && !isReordering && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            e.preventDefault();
+            addMorePhotos(e.dataTransfer.files);
+          }
+        });
+      });
+
+      // 5. Reorder images (desktop drag & drop + mobile left/right buttons).
+      if (toggleReorderBtn && albumGrid) {
+        let dragSrcEl = null;
+
+        function setReorderMode(active) {
+          isReordering = active;
+          albumGrid.classList.toggle("reordering", active);
+          if (reorderHint) reorderHint.classList.toggle("hidden", !active);
+          toggleReorderBtn.textContent = active
+            ? t.album_reorder_done_btn
+            : t.album_reorder_mode_btn;
+          toggleReorderBtn.classList.toggle("btn-primary", active);
+          toggleReorderBtn.classList.toggle("btn-secondary", !active);
+
+          albumGrid.querySelectorAll(".album-tile-wrap").forEach((wrap) => {
+            wrap.draggable = active;
+            const btns = wrap.querySelector(".tile-reorder-btns");
+            if (btns) btns.classList.toggle("hidden", !active);
+          });
+        }
+
+        albumGrid.querySelectorAll(".album-tile-wrap").forEach((wrap) => {
+          const leftBtn = wrap.querySelector(".tile-move-left");
+          const rightBtn = wrap.querySelector(".tile-move-right");
+          if (leftBtn) {
+            leftBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              const prev = wrap.previousElementSibling;
+              if (prev) albumGrid.insertBefore(wrap, prev);
+            });
+          }
+          if (rightBtn) {
+            rightBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              const next = wrap.nextElementSibling;
+              if (next) albumGrid.insertBefore(next, wrap);
+            });
+          }
+
+          wrap.addEventListener("dragstart", (e) => {
+            if (!isReordering) return;
+            dragSrcEl = wrap;
+            wrap.classList.add("dragging");
+            e.dataTransfer.effectAllowed = "move";
+          });
+          wrap.addEventListener("dragend", () => {
+            wrap.classList.remove("dragging");
+            dragSrcEl = null;
+          });
+          wrap.addEventListener("dragover", (e) => {
+            if (!isReordering || !dragSrcEl || dragSrcEl === wrap) return;
+            e.preventDefault();
+            const rect = wrap.getBoundingClientRect();
+            const after = e.clientX > rect.left + rect.width / 2;
+            if (after) {
+              albumGrid.insertBefore(dragSrcEl, wrap.nextElementSibling);
+            } else {
+              albumGrid.insertBefore(dragSrcEl, wrap);
+            }
+          });
+        });
+
+        toggleReorderBtn.addEventListener("click", async () => {
+          if (!isReordering) {
+            setReorderMode(true);
+            return;
+          }
+          const orderedIDs = Array.from(
+            albumGrid.querySelectorAll(".album-tile-wrap")
+          ).map((el) => el.dataset.imageId);
+
+          const res = await fetch(
+            `/api/albums/${encodeURIComponent(albumId)}/order`,
+            {
+              method: "PATCH",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Delete-Token": ownerToken,
+              },
+              body: JSON.stringify({ image_ids: orderedIDs }),
+            }
+          );
+          if (res.ok) {
+            showToast(t.toast_order_saved);
+            window.location.reload();
+          } else {
+            showToast(t.toast_update_failed);
+            setReorderMode(false);
+          }
+        });
+      }
+    }
 
     return;
   }
@@ -477,109 +890,6 @@
     errorBox.classList.add("hidden");
   }
 
-  function readImageDimensions(file) {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        const dims = { width: img.naturalWidth, height: img.naturalHeight };
-        URL.revokeObjectURL(url);
-        resolve(dims);
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error(t.err_image_unreadable));
-      };
-      img.src = url;
-    });
-  }
-
-  async function validateFile(file) {
-    if (!file) return t.err_no_file_selected;
-    if (file.type && !ALLOWED_TYPES.has(file.type)) {
-      return t.err_unsupported_format;
-    }
-    if (file.size === 0) {
-      return t.err_empty_file;
-    }
-    if (file.size > cfg.maxBytes) {
-      return fmt(t.err_file_too_large, { maxMB: cfg.maxMB || 10 });
-    }
-    try {
-      const dims = await readImageDimensions(file);
-      if (dims.width < cfg.minDimension || dims.height < cfg.minDimension) {
-        return fmt(t.err_dimensions_too_small, {
-          w: dims.width,
-          h: dims.height,
-          min: cfg.minDimension,
-        });
-      }
-      const totalPixels = dims.width * dims.height;
-      if (cfg.maxPixels > 0 && totalPixels > cfg.maxPixels) {
-        return fmt(t.err_too_many_pixels, {
-          w: dims.width,
-          h: dims.height,
-          mp: (totalPixels / 1000000).toFixed(1),
-          maxMP: cfg.maxMP || Math.round(cfg.maxPixels / 1000000),
-        });
-      }
-    } catch (err) {
-      return err.message;
-    }
-    return null;
-  }
-
-  function uploadSingleImageXHR(file, extraFields, extraHeaders, onProgress) {
-    return new Promise((resolve, reject) => {
-      const formData = new FormData();
-      formData.append("file", file);
-      if (ttlSelect) {
-        formData.append("expires_in", ttlSelect.value);
-      }
-      if (extraFields) {
-        Object.keys(extraFields).forEach((k) => {
-          if (extraFields[k] !== undefined && extraFields[k] !== null) {
-            formData.append(k, String(extraFields[k]));
-          }
-        });
-      }
-
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", "/api/images");
-      if (extraHeaders) {
-        Object.keys(extraHeaders).forEach((k) => {
-          xhr.setRequestHeader(k, extraHeaders[k]);
-        });
-      }
-
-      xhr.upload.addEventListener("progress", (e) => {
-        if (e.lengthComputable && onProgress) {
-          onProgress(Math.round((e.loaded / e.total) * 100));
-        }
-      });
-
-      xhr.onload = () => {
-        let payload = null;
-        try {
-          payload = JSON.parse(xhr.responseText);
-        } catch {
-          // Non-JSON response
-        }
-        if (xhr.status >= 200 && xhr.status < 300 && payload) {
-          resolve(payload);
-        } else {
-          const msg =
-            (payload && payload.message) ||
-            fmt(t.err_upload_failed_http, { status: xhr.status });
-          reject(new Error(msg));
-        }
-      };
-
-      xhr.onerror = () => reject(new Error(t.err_network));
-      xhr.send(formData);
-    });
-  }
-
   async function uploadFile(file) {
     clearError();
     progressWrap.classList.remove("hidden");
@@ -587,10 +897,16 @@
     progressText.textContent = t.uploading_text;
 
     try {
-      const payload = await uploadSingleImageXHR(file, null, null, (pct) => {
-        progressBar.style.width = pct + "%";
-        progressText.textContent = fmt(t.uploading_progress, { pct });
-      });
+      const payload = await uploadSingleImageXHR(
+        file,
+        ttlSelect ? ttlSelect.value : "7d",
+        null,
+        null,
+        (pct) => {
+          progressBar.style.width = pct + "%";
+          progressText.textContent = fmt(t.uploading_progress, { pct });
+        }
+      );
       progressWrap.classList.add("hidden");
       renderResult(payload);
       addRecent({ ...payload, type: "image" });
@@ -601,6 +917,8 @@
       showError(err.message);
     }
   }
+
+  let queueDragIdx = -1;
 
   function renderAlbumQueue() {
     if (!albumQueueSection || !albumQueueGrid || !albumQueueCount) return;
@@ -616,6 +934,29 @@
     albumQueue.forEach((entry, idx) => {
       const card = document.createElement("div");
       card.className = "queue-thumb-card";
+      card.draggable = true;
+
+      card.addEventListener("dragstart", (e) => {
+        queueDragIdx = idx;
+        card.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+      });
+      card.addEventListener("dragend", () => {
+        card.classList.remove("dragging");
+        queueDragIdx = -1;
+      });
+      card.addEventListener("dragover", (e) => {
+        if (queueDragIdx < 0 || queueDragIdx === idx) return;
+        e.preventDefault();
+      });
+      card.addEventListener("drop", (e) => {
+        if (queueDragIdx < 0 || queueDragIdx === idx) return;
+        e.preventDefault();
+        const moved = albumQueue.splice(queueDragIdx, 1)[0];
+        albumQueue.splice(idx, 0, moved);
+        queueDragIdx = -1;
+        renderAlbumQueue();
+      });
 
       const img = document.createElement("img");
       img.src = entry.previewUrl;
@@ -634,6 +975,44 @@
 
       card.appendChild(img);
       card.appendChild(removeBtn);
+
+      if (albumQueue.length > 1) {
+        const moveBar = document.createElement("div");
+        moveBar.className = "queue-move-bar";
+
+        const leftBtn = document.createElement("button");
+        leftBtn.type = "button";
+        leftBtn.className = "queue-move-btn";
+        leftBtn.textContent = "←";
+        leftBtn.disabled = idx === 0;
+        leftBtn.setAttribute("aria-label", t.album_move_left_btn);
+        leftBtn.addEventListener("click", () => {
+          if (idx <= 0) return;
+          const tmp = albumQueue[idx - 1];
+          albumQueue[idx - 1] = albumQueue[idx];
+          albumQueue[idx] = tmp;
+          renderAlbumQueue();
+        });
+
+        const rightBtn = document.createElement("button");
+        rightBtn.type = "button";
+        rightBtn.className = "queue-move-btn";
+        rightBtn.textContent = "→";
+        rightBtn.disabled = idx === albumQueue.length - 1;
+        rightBtn.setAttribute("aria-label", t.album_move_right_btn);
+        rightBtn.addEventListener("click", () => {
+          if (idx >= albumQueue.length - 1) return;
+          const tmp = albumQueue[idx + 1];
+          albumQueue[idx + 1] = albumQueue[idx];
+          albumQueue[idx] = tmp;
+          renderAlbumQueue();
+        });
+
+        moveBar.appendChild(leftBtn);
+        moveBar.appendChild(rightBtn);
+        card.appendChild(moveBar);
+      }
+
       albumQueueGrid.appendChild(card);
     });
   }
@@ -723,6 +1102,7 @@
         const entry = albumQueue[i];
         const uploaded = await uploadSingleImageXHR(
           entry.file,
+          ttlSelect ? ttlSelect.value : "7d",
           { album_id: album.id, sort_order: i },
           { "X-Album-Token": album.delete_token },
           (pct) => {
@@ -878,7 +1258,7 @@
     });
   }
 
-  // Dedicated clipboard paste button (mobile / iPad friendly).
+  // Dedicated clipboard paste button (mobile / iPad friendly — single-image mode only).
   const pasteClipboardBtn = document.getElementById("pasteClipboardBtn");
   if (pasteClipboardBtn) {
     pasteClipboardBtn.addEventListener("click", async (e) => {

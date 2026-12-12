@@ -32,18 +32,12 @@ func Load() Config {
 	const defaultMaxStorageBytes int64 = 4096 * 1024 * 1024 // 4 GB
 
 	maxUploadBytes := defaultMaxUploadBytes
-	if v := envInt64("MAX_UPLOAD_BYTES", 0); v > 0 {
-		maxUploadBytes = v
-	} else if mb := envInt64("MAX_UPLOAD_MB", 0); mb > 0 {
+	if mb := envInt64("MAX_UPLOAD_MB", 0); mb > 0 {
 		maxUploadBytes = mb * 1024 * 1024
 	}
 
 	maxStorageBytes := defaultMaxStorageBytes
-	if raw := strings.TrimSpace(os.Getenv("MAX_STORAGE_BYTES")); raw != "" {
-		if v, err := strconv.ParseInt(raw, 10, 64); err == nil && v >= 0 {
-			maxStorageBytes = v
-		}
-	} else if raw := strings.TrimSpace(os.Getenv("MAX_STORAGE_MB")); raw != "" {
+	if raw := strings.TrimSpace(os.Getenv("MAX_STORAGE_MB")); raw != "" {
 		if mb, err := strconv.ParseInt(raw, 10, 64); err == nil && mb >= 0 {
 			maxStorageBytes = mb * 1024 * 1024
 		}

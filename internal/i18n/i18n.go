@@ -226,6 +226,19 @@ type Messages struct {
 	LightboxClose          string `json:"lightbox_close"`
 	LightboxPrev           string `json:"lightbox_prev"`
 	LightboxNext           string `json:"lightbox_next"`
+	AlbumAddPhotosBtn      string `json:"album_add_photos_btn"`
+	AlbumEditTitleBtn      string `json:"album_edit_title_btn"`
+	AlbumSaveTitleBtn      string `json:"album_save_title_btn"`
+	AlbumCancelBtn         string `json:"album_cancel_btn"`
+	AlbumMoveLeftBtn       string `json:"album_move_left_btn"`
+	AlbumMoveRightBtn      string `json:"album_move_right_btn"`
+	AlbumReorderModeBtn    string `json:"album_reorder_mode_btn"`
+	AlbumReorderDoneBtn    string `json:"album_reorder_done_btn"`
+	AlbumReorderHint       string `json:"album_reorder_hint"`
+	ToastTitleUpdated      string `json:"toast_title_updated"`
+	ToastOrderSaved        string `json:"toast_order_saved"`
+	ToastPhotoAdded        string `json:"toast_photo_added"`
+	ToastUpdateFailed      string `json:"toast_update_failed"`
 }
 
 // JSON returns the messages serialized as safe inline JS JSON.
@@ -338,6 +351,19 @@ var catalogs = map[string]Messages{
 		LightboxClose:          "關閉",
 		LightboxPrev:           "上一張",
 		LightboxNext:           "下一張",
+		AlbumAddPhotosBtn:      "＋ 補傳圖片",
+		AlbumEditTitleBtn:      "編輯標題",
+		AlbumSaveTitleBtn:      "儲存",
+		AlbumCancelBtn:         "取消",
+		AlbumMoveLeftBtn:       "往前移",
+		AlbumMoveRightBtn:      "往後移",
+		AlbumReorderModeBtn:    "調整順序",
+		AlbumReorderDoneBtn:    "完成排序",
+		AlbumReorderHint:       "拖曳圖片或使用左右按鈕調整順序（第一張將作為封面）",
+		ToastTitleUpdated:      "相簿標題已更新",
+		ToastOrderSaved:        "圖片順序已儲存",
+		ToastPhotoAdded:        "圖片已加入相簿",
+		ToastUpdateFailed:      "更新失敗，請稍後再試",
 	},
 	LangEn: {
 		LangCode:       LangEn,
@@ -439,6 +465,19 @@ var catalogs = map[string]Messages{
 		LightboxClose:          "Close",
 		LightboxPrev:           "Previous",
 		LightboxNext:           "Next",
+		AlbumAddPhotosBtn:      "+ Add Photos",
+		AlbumEditTitleBtn:      "Edit Title",
+		AlbumSaveTitleBtn:      "Save",
+		AlbumCancelBtn:         "Cancel",
+		AlbumMoveLeftBtn:       "Move Left",
+		AlbumMoveRightBtn:      "Move Right",
+		AlbumReorderModeBtn:    "Reorder",
+		AlbumReorderDoneBtn:    "Done Reordering",
+		AlbumReorderHint:       "Drag images or use arrows to reorder (first image becomes the cover)",
+		ToastTitleUpdated:      "Album title updated",
+		ToastOrderSaved:        "Image order saved",
+		ToastPhotoAdded:        "Photos added to album",
+		ToastUpdateFailed:      "Update failed. Please try again.",
 	},
 	LangJa: {
 		LangCode:        LangJa,
@@ -540,6 +579,19 @@ var catalogs = map[string]Messages{
 		LightboxClose:          "閉じる",
 		LightboxPrev:           "前へ",
 		LightboxNext:           "次へ",
+		AlbumAddPhotosBtn:      "＋ 画像を追加",
+		AlbumEditTitleBtn:      "タイトル編集",
+		AlbumSaveTitleBtn:      "保存",
+		AlbumCancelBtn:         "キャンセル",
+		AlbumMoveLeftBtn:       "左へ移動",
+		AlbumMoveRightBtn:      "右へ移動",
+		AlbumReorderModeBtn:    "並び替え",
+		AlbumReorderDoneBtn:    "並び替え完了",
+		AlbumReorderHint:       "ドラッグまたは矢印ボタンで並び替え（1枚目が表紙になります）",
+		ToastTitleUpdated:      "アルバムタイトルを更新しました",
+		ToastOrderSaved:        "並び順を保存しました",
+		ToastPhotoAdded:        "画像をアルバムに追加しました",
+		ToastUpdateFailed:      "更新に失敗しました。もう一度お試しください。",
 	},
 }
 

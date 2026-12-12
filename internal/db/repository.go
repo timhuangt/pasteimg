@@ -227,6 +227,62 @@ func (r *Repository) DeleteAlbumByID(ctx context.Context, id string) error {
 	return nil
 }
 
+// UpdateAlbumTitle updates the title of an album.
+func (r *Repository) UpdateAlbumTitle(ctx context.Context, id, title string) error {
+	const q = `UPDATE albums SET title = ? WHERE id = ?`
+	if _, err := r.db.ExecContext(ctx, q, title, id); err != nil {
+		return fmt.Errorf("update album title: %w", err)
+	}
+	return nil
+}
+
+// GetAlbumImageByID returns an image only if it belongs to albumID.
+func (r *Repository) GetAlbumImageByID(ctx context.Context, albumID, imageID string) (ImageRecord, error) {
+	const q = `
+		SELECT id, ext, mime_type, size_bytes, width, height,
+		       storage_key, thumb_key, album_id, sort_order,
+		       delete_token_hash, created_at, expires_at
+		FROM images
+		WHERE id = ? AND album_id = ?
+	`
+	row := r.db.QueryRowContext(ctx, q, imageID, albumID)
+	return scanImage(row)
+}
+
+// DeleteAlbumImageByID removes an image only if it belongs to albumID.
+func (r *Repository) DeleteAlbumImageByID(ctx context.Context, albumID, imageID string) error {
+	const q = `DELETE FROM images WHERE id = ? AND album_id = ?`
+	if _, err := r.db.ExecContext(ctx, q, imageID, albumID); err != nil {
+		return fmt.Errorf("delete album image: %w", err)
+	}
+	return nil
+}
+
+// ReorderAlbumImages updates sort_order for images belonging to albumID in a single transaction.
+func (r *Repository) ReorderAlbumImages(ctx context.Context, albumID string, imageIDs []string) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin reorder tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	stmt, err := tx.PrepareContext(ctx, `UPDATE images SET sort_order = ? WHERE id = ? AND album_id = ?`)
+	if err != nil {
+		return fmt.Errorf("prepare reorder stmt: %w", err)
+	}
+	defer stmt.Close()
+
+	for idx, imgID := range imageIDs {
+		if _, err := stmt.ExecContext(ctx, idx, imgID, albumID); err != nil {
+			return fmt.Errorf("update sort_order for %s: %w", imgID, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit reorder tx: %w", err)
+	}
+	return nil
+}
+
 // DeleteExpiredAlbums removes expired album records as of now and returns the count removed.
 func (r *Repository) DeleteExpiredAlbums(ctx context.Context, now time.Time) (int64, error) {
 	const q = `DELETE FROM albums WHERE expires_at <= ?`

@@ -1,6 +1,6 @@
 # PasteImg
 
-[繁體中文](#繁體中文) | [English](#english)
+[繁體中文](#繁體中文) | [English](#english) | [API Reference (EN)](./API.md)
 
 ---
 
@@ -13,7 +13,7 @@
 - **無需登入**：開啟首頁即可透過 `Ctrl+V` / `Cmd+V` 貼上、點擊「貼上剪貼簿圖片」按鈕（支援手機／iPad）、拖曳或選檔上傳。
 - **多國語言與深淺色主題**：內建**繁體中文、英文、日文**三語系，以及**跟隨系統 / 淺色 / 深色**主題切換。
 - **嚴格驗證與安全防護**：
-  - 檔案大小上限預設 **10 MB**（前後端雙重把關，可透過 `MAX_UPLOAD_MB` 或 `MAX_UPLOAD_BYTES` 調整）
+  - 檔案大小上限預設 **10 MB**（前後端雙重把關，可透過 `MAX_UPLOAD_MB` 調整）
   - 圖片尺寸下限 **10 × 10 px**
   - 僅支援 `PNG`、`JPEG`、`GIF`、`WebP`（拒絕 SVG 等潛在 XSS 格式），內建多影格 GIF 與像素炸彈防護
   - 自動清除 EXIF/XMP 隱私資訊（含 JPEG 方向校正）
@@ -87,6 +87,10 @@ docker compose pull && docker compose up -d
 docker compose up --build -d
 ```
 
+### API 文件
+
+完整的 HTTP API 規格、`curl` 範例與 ShareX 整合設定請參考 [API.md](./API.md)（英文版）。
+
 ### 執行測試
 
 使用本機 Go：
@@ -110,9 +114,7 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..
 | `BASE_URL` | （自動推斷） | 對外公開網址前綴（例如 `https://img.example.com`） |
 | `TRUST_PROXY` | `false` | 是否信任 `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` / `X-Forwarded-Proto` |
 | `MAX_UPLOAD_MB` | `10` | 單檔大小上限（MB，預設 10MB） |
-| `MAX_UPLOAD_BYTES` | `10485760` | 單檔大小上限（bytes，若同時設定優先於 `MAX_UPLOAD_MB`） |
 | `MAX_STORAGE_MB` | `4096` | 全域總儲存空間配額（MB，預設 4GB；設為 `0` 不限） |
-| `MAX_STORAGE_BYTES` | `4294967296` | 全域總儲存空間配額（bytes，優先於 `MAX_STORAGE_MB`） |
 | `MAX_ALBUM_IMAGES` | `20` | 單本相簿最多圖片張數 |
 | `MIN_DIMENSION` | `10` | 最小寬高像素 |
 | `MAX_PIXELS` | `40000000` | 單張圖片最大總像素（`寬×高`，預設 40 MP） |
@@ -133,7 +135,7 @@ A fast, no-login image sharing web service built as a single Go binary with an e
 - **No Login Required**: Upload images instantly via clipboard paste (`Ctrl+V` / `Cmd+V`), the dedicated "Paste from Clipboard" button (mobile & iPad friendly), drag-and-drop, or file picker.
 - **Multi-Language & Theme Support**: Built-in **Traditional Chinese (`zh-Hant`), English (`en`), and Japanese (`ja`)**, plus **System / Light / Dark** theme switching.
 - **Strict Validation & Security**:
-  - Configurable max file size, defaulting to **10 MB** (validated on both client and server; adjustable via `MAX_UPLOAD_MB` or `MAX_UPLOAD_BYTES`)
+  - Configurable max file size, defaulting to **10 MB** (validated on both client and server; adjustable via `MAX_UPLOAD_MB`)
   - Minimum dimensions of **10 × 10 px**
   - Supports `PNG`, `JPEG`, `GIF`, and `WebP` only (rejects SVG to prevent XSS) with multi-frame GIF and pixel decompression bomb protection
   - Automatically strips EXIF/XMP metadata (preserving proper JPEG orientation)
@@ -207,6 +209,10 @@ Open <http://localhost:8080> in your browser.
 docker compose up --build -d
 ```
 
+### API Documentation
+
+See [API.md](./API.md) for the complete HTTP API specification, `curl` workflows, and ShareX uploader configuration.
+
 ### Running Tests
 
 With local Go:
@@ -230,9 +236,7 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..
 | `BASE_URL` | (auto-detected) | Public base URL prefix (e.g. `https://img.example.com`) |
 | `TRUST_PROXY` | `false` | Trust `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` / `X-Forwarded-Proto` headers |
 | `MAX_UPLOAD_MB` | `10` | Maximum upload file size in MB (default: 10 MB) |
-| `MAX_UPLOAD_BYTES` | `10485760` | Maximum upload file size in bytes (takes precedence over `MAX_UPLOAD_MB`) |
 | `MAX_STORAGE_MB` | `4096` | Global active storage quota in MB (default: 4 GB; `0` = unlimited) |
-| `MAX_STORAGE_BYTES` | `4294967296` | Global active storage quota in bytes (takes precedence over `MAX_STORAGE_MB`) |
 | `MAX_ALBUM_IMAGES` | `20` | Maximum number of images per album |
 | `MIN_DIMENSION` | `10` | Minimum image width and height in pixels |
 | `MAX_PIXELS` | `40000000` | Maximum total pixel count (`width × height`, default: 40 MP) |

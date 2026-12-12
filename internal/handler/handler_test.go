@@ -420,6 +420,59 @@ func TestAlbumLifecycleAndThumbnails(t *testing.T) {
 		t.Fatalf("album view page missing expected title or image IDs")
 	}
 
+	// 6a. Rename album title via PATCH /api/albums/{id}.
+	renameReq := httptest.NewRequest(http.MethodPatch, "/api/albums/"+album.ID, strings.NewReader(`{"title":"Tokyo 2026"}`))
+	renameReq.Header.Set("Content-Type", "application/json")
+	renameReq.Header.Set("X-Delete-Token", album.DeleteToken)
+	renameReq.RemoteAddr = "127.0.0.1:12345"
+	renameRec := httptest.NewRecorder()
+	h.ServeHTTP(renameRec, renameReq)
+	if renameRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 renaming album, got %d: %s", renameRec.Code, renameRec.Body.String())
+	}
+
+	// 6b. Reorder album images (swap order so uploadedIDs[1] becomes cover).
+	orderBody := `{"image_ids":["` + uploadedIDs[1] + `","` + uploadedIDs[0] + `"]}`
+	orderReq := httptest.NewRequest(http.MethodPatch, "/api/albums/"+album.ID+"/order", strings.NewReader(orderBody))
+	orderReq.Header.Set("Content-Type", "application/json")
+	orderReq.Header.Set("X-Delete-Token", album.DeleteToken)
+	orderReq.RemoteAddr = "127.0.0.1:12345"
+	orderRec := httptest.NewRecorder()
+	h.ServeHTTP(orderRec, orderReq)
+	if orderRec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 reordering album, got %d: %s", orderRec.Code, orderRec.Body.String())
+	}
+
+	viewAfterReorder := httptest.NewRecorder()
+	h.ServeHTTP(viewAfterReorder, httptest.NewRequest(http.MethodGet, "/a/"+album.ID, nil))
+	reorderedBody := viewAfterReorder.Body.String()
+	if !strings.Contains(reorderedBody, "Tokyo 2026") {
+		t.Fatalf("expected updated title Tokyo 2026 in album page")
+	}
+	if !strings.Contains(reorderedBody, `og:image" content="http://example.com/raw/`+uploadedIDs[1]+`.png"`) {
+		t.Fatalf("expected reordered cover og:image to be %s", uploadedIDs[1])
+	}
+
+	// 6c. Delete single image from album via DELETE /api/albums/{id}/images/{image_id}.
+	delSingleReq := httptest.NewRequest(http.MethodDelete, "/api/albums/"+album.ID+"/images/"+uploadedIDs[1], nil)
+	delSingleReq.Header.Set("X-Delete-Token", album.DeleteToken)
+	delSingleReq.RemoteAddr = "127.0.0.1:12345"
+	delSingleRec := httptest.NewRecorder()
+	h.ServeHTTP(delSingleRec, delSingleReq)
+	if delSingleRec.Code != http.StatusNoContent {
+		t.Fatalf("expected 204 deleting single album image, got %d", delSingleRec.Code)
+	}
+	deletedSingleRaw := httptest.NewRecorder()
+	h.ServeHTTP(deletedSingleRaw, httptest.NewRequest(http.MethodGet, "/raw/"+uploadedIDs[1]+".png", nil))
+	if deletedSingleRaw.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for deleted single album image, got %d", deletedSingleRaw.Code)
+	}
+	remainingRaw := httptest.NewRecorder()
+	h.ServeHTTP(remainingRaw, httptest.NewRequest(http.MethodGet, "/raw/"+uploadedIDs[0]+".png", nil))
+	if remainingRaw.Code != http.StatusOK {
+		t.Fatalf("expected remaining album image to still return 200, got %d", remainingRaw.Code)
+	}
+
 	// 7. Delete album removes album, images, and thumbnails.
 	delReq := httptest.NewRequest(http.MethodDelete, "/api/albums/"+album.ID, nil)
 	delReq.Header.Set("X-Delete-Token", album.DeleteToken)

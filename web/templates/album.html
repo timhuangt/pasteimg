@@ -33,26 +33,58 @@
   </header>
 
   <main class="container main">
-    <section class="card album-card" data-album-id="{{.ID}}">
+    <section class="card album-card" data-album-id="{{.ID}}" data-album-title="{{.Title}}">
       <div class="album-header">
-        <div>
-          <h1 class="album-title">{{.DisplayTitle}}</h1>
+        <div class="album-header-main">
+          <div class="album-title-row">
+            <h1 id="albumTitleText" class="album-title">{{.DisplayTitle}}</h1>
+            <button id="editAlbumTitleBtn" type="button" class="icon-btn hidden" aria-label="{{.T.AlbumEditTitleBtn}}" title="{{.T.AlbumEditTitleBtn}}">✏️</button>
+          </div>
+          <form id="albumTitleEditForm" class="album-title-edit-form hidden">
+            <input id="albumTitleEditInput" type="text" class="album-title-input" maxlength="100" value="{{.Title}}" placeholder="{{.T.AlbumTitlePlaceholder}}">
+            <button type="submit" class="btn btn-primary">{{.T.AlbumSaveTitleBtn}}</button>
+            <button id="cancelAlbumTitleBtn" type="button" class="btn btn-ghost">{{.T.AlbumCancelBtn}}</button>
+          </form>
           <div class="meta-bar album-meta-bar">
-            <span>{{.T.AlbumCountLabel}}<strong>{{.ImageCount}}</strong></span>
+            <span>{{.T.AlbumCountLabel}}<strong id="albumCountVal">{{.ImageCount}}</strong> / {{.MaxAlbumImages}}</span>
             <span>{{.T.AlbumTotalSizeLabel}}<strong>{{.TotalSizeHuman}}</strong></span>
             <span>{{.T.ExpiresLabel}}<strong id="expiresDisplay" data-iso="{{.ExpiresISO}}">{{.ExpiresAt}}</strong></span>
           </div>
         </div>
-        <button id="deleteAlbumBtn" type="button" class="btn btn-danger hidden">{{.T.AlbumDeleteBtn}}</button>
       </div>
+
+      <div id="albumOwnerBar" class="album-owner-bar hidden">
+        <input id="albumAddInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+        <button id="addAlbumPhotosBtn" type="button" class="btn btn-primary">{{.T.AlbumAddPhotosBtn}}</button>
+        <button id="toggleReorderBtn" type="button" class="btn btn-secondary">{{.T.AlbumReorderModeBtn}}</button>
+        <button id="deleteAlbumBtn" type="button" class="btn btn-danger">{{.T.AlbumDeleteBtn}}</button>
+      </div>
+
+      <div id="albumReorderHint" class="album-reorder-hint hidden">{{.T.AlbumReorderHint}}</div>
+
+      <div id="albumProgressWrap" class="progress-wrap hidden">
+        <div class="progress-track">
+          <div id="albumProgressBar" class="progress-bar"></div>
+        </div>
+        <span id="albumProgressText" class="progress-text">{{.T.UploadingText}}</span>
+      </div>
+
+      <div id="albumErrorBox" class="alert alert-error hidden" role="alert"></div>
 
       {{if .Images}}
       <div class="album-grid" id="albumGrid">
         {{range .Images}}
-        <button type="button" class="album-tile" data-index="{{.Index}}" aria-label="{{.ID}} ({{.Width}}×{{.Height}})">
-          <img src="{{.ThumbURL}}" alt="{{.ID}}" loading="lazy">
-          <span class="album-tile-meta">{{.Width}}×{{.Height}} · {{.SizeHuman}}</span>
-        </button>
+        <div class="album-tile-wrap" data-image-id="{{.ID}}" data-index="{{.Index}}">
+          <button type="button" class="album-tile" data-index="{{.Index}}" aria-label="{{.ID}} ({{.Width}}×{{.Height}})">
+            <img src="{{.ThumbURL}}" alt="{{.ID}}" loading="lazy">
+            <span class="album-tile-meta">{{.Width}}×{{.Height}} · {{.SizeHuman}}</span>
+          </button>
+          <button type="button" class="tile-delete-btn hidden" data-image-id="{{.ID}}" aria-label="{{$.T.DeleteBtn}}" title="{{$.T.DeleteBtn}}">×</button>
+          <div class="tile-reorder-btns hidden">
+            <button type="button" class="tile-move-btn tile-move-left" aria-label="{{$.T.AlbumMoveLeftBtn}}" title="{{$.T.AlbumMoveLeftBtn}}">←</button>
+            <button type="button" class="tile-move-btn tile-move-right" aria-label="{{$.T.AlbumMoveRightBtn}}" title="{{$.T.AlbumMoveRightBtn}}">→</button>
+          </div>
+        </div>
         {{end}}
       </div>
       {{else}}
@@ -108,6 +140,7 @@
   </footer>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script id="pasteimg-config" type="application/json">{"maxBytes":{{.MaxSizeBytes}},"maxMB":{{.MaxSizeMB}},"minDimension":{{.MinDimension}},"maxPixels":{{.MaxPixels}},"maxMP":"{{.MaxMP}}","maxAlbumImages":{{.MaxAlbumImages}}}</script>
   <script id="pasteimg-album-images" type="application/json">{{.ImagesJSON}}</script>
   <script id="pasteimg-i18n" type="application/json">{{.TJSON}}</script>
   <script src="/static/app.js?v={{.AssetVer}}"></script>

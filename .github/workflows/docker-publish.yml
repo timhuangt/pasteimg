@@ -75,3 +75,12 @@ jobs:
             APP_VERSION=${{ steps.ver.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Sync Docker Hub Overview
+        uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ secrets.DOCKERHUB_USERNAME }}/pasteimg
+          short-description: "Fast, no-login image & album sharing web service (Go + SQLite, clipboard paste, auto-expiry)."
+          readme-filepath: ./DOCKERHUB_OVERVIEW.md
