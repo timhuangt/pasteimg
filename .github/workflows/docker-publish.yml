@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: "1.22"
 
@@ -32,7 +32,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Resolve APP_VERSION
         id: ver
@@ -41,21 +41,21 @@ jobs:
             echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           else
             DEFAULT_VER=$(grep -oE 'Version = "[^"]+"' internal/version/version.go | cut -d'"' -f2)
-            echo "version=${DEFAULT_VER:-0.5}" >> "$GITHUB_OUTPUT"
+            echo "version=${DEFAULT_VER:-0.8}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Extract Docker metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ secrets.DOCKERHUB_USERNAME }}/pasteimg
           tags: |
@@ -64,7 +64,7 @@ jobs:
             type=sha,prefix=sha-
 
       - name: Build and push multi-arch image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -77,10 +77,19 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Sync Docker Hub Overview
-        uses: peter-evans/dockerhub-description@v4
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-          repository: ${{ secrets.DOCKERHUB_USERNAME }}/pasteimg
-          short-description: "Fast, no-login image & album sharing web service (Go + SQLite, clipboard paste, auto-expiry)."
-          readme-filepath: ./DOCKERHUB_OVERVIEW.md
+        env:
+          DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          JWT=$(curl -fsSL -X POST https://hub.docker.com/v2/users/login/ \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n --arg u "$DH_USER" --arg p "$DH_TOKEN" '{username:$u,password:$p}')" | jq -r '.token')
+          PAYLOAD=$(jq -n \
+            --arg desc "Fast, no-login image & album sharing web service (Go + SQLite, clipboard paste, auto-expiry)." \
+            --rawfile full ./DOCKERHUB_OVERVIEW.md \
+            '{description:$desc,full_description:$full}')
+          curl -fsSL -X PATCH "https://hub.docker.com/v2/repositories/${DH_USER}/pasteimg/" \
+            -H "Authorization: JWT ${JWT}" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" > /dev/null
