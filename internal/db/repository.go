@@ -101,13 +101,29 @@ func (r *Repository) CreateImageWithQuotas(
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if rec.AlbumID != "" && maxAlbumImages > 0 {
-		var count int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM images WHERE album_id = ?`, rec.AlbumID).Scan(&count); err != nil {
-			return fmt.Errorf("count album images in tx: %w", err)
+	if rec.AlbumID != "" {
+		var exists int
+		err := tx.QueryRowContext(
+			ctx,
+			`SELECT 1 FROM albums WHERE id = ? AND expires_at > ?`,
+			rec.AlbumID,
+			now.UTC().Unix(),
+		).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
 		}
-		if count >= maxAlbumImages {
-			return ErrAlbumFull
+		if err != nil {
+			return fmt.Errorf("verify active album in tx: %w", err)
+		}
+
+		if maxAlbumImages > 0 {
+			var count int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM images WHERE album_id = ?`, rec.AlbumID).Scan(&count); err != nil {
+				return fmt.Errorf("count album images in tx: %w", err)
+			}
+			if count >= maxAlbumImages {
+				return ErrAlbumFull
+			}
 		}
 	}
 

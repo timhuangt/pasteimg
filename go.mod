@@ -1,6 +1,6 @@
 module pasteimg
 
-go 1.22
+go 1.24
 
 require (
 	golang.org/x/image v0.22.0

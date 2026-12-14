@@ -469,11 +469,15 @@ func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 	if remaining < 0 {
 		remaining = 0
 	}
+	cacheMaxAge := remaining
+	if cacheMaxAge > 300 {
+		cacheMaxAge = 300
+	}
 
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; sandbox")
 	w.Header().Set("ETag", etag)
-	w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d, immutable", remaining))
+	w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d, must-revalidate", cacheMaxAge))
 
 	if _, err := io.Copy(w, rc); err != nil {
 		s.logger.Debug("stream thumb response", "id", id, "error", err)

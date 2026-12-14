@@ -55,7 +55,7 @@ func NewServer(
 			MaxPixels:    cfg.MaxPixels,
 		},
 		limiter:       limiter,
-		deleteLimiter: middleware.NewRateLimiter(30, 10, cfg.TrustProxy),
+		deleteLimiter: middleware.NewRateLimiter(30, 10, cfg.TrustProxy, cfg.TrustedIPHeader),
 		decodeSem:     make(chan struct{}, 4),
 		templates:     templates,
 		staticFS:      http.FileServer(http.FS(staticAssets)),

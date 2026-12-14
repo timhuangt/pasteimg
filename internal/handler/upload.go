@@ -37,63 +37,112 @@ type uploadResponse struct {
 }
 
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
+	// Acquire upload/decode concurrency slot BEFORE buffering body to strictly bound heap usage.
+	waitTimer := time.NewTimer(5 * time.Second)
+	select {
+	case s.decodeSem <- struct{}{}:
+		waitTimer.Stop()
+		defer func() { <-s.decodeSem }()
+	case <-waitTimer.C:
+		w.Header().Set("Retry-After", "2")
+		writeError(w, http.StatusServiceUnavailable, "server_busy", "Server is busy processing uploads. Please retry shortly.")
+		return
+	case <-r.Context().Done():
+		waitTimer.Stop()
+		return
+	}
+
 	// Allow slight overhead for multipart headers while capping total body size.
-	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes+1024*1024)
+	r.Body = http.MaxBytesReader(w, r.Body, s.cfg.MaxUploadBytes+256*1024)
 
 	tooLargeMsg := fmt.Sprintf("Image exceeds the %s size limit.", formatBytes(s.cfg.MaxUploadBytes))
 
-	if err := r.ParseMultipartForm(s.cfg.MaxUploadBytes + 64*1024); err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
-			return
-		}
+	mr, err := r.MultipartReader()
+	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_multipart", "Invalid multipart form request.")
 		return
 	}
-	if r.MultipartForm != nil {
-		defer r.MultipartForm.RemoveAll()
+
+	var (
+		raw          []byte
+		hasFile      bool
+		expiresInRaw string
+		albumID      string
+		rawOrder     string
+	)
+
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
+				return
+			}
+			writeError(w, http.StatusBadRequest, "invalid_multipart", "Invalid multipart form request.")
+			return
+		}
+
+		name := part.FormName()
+		switch name {
+		case "file":
+			if hasFile {
+				_ = part.Close()
+				continue
+			}
+			hasFile = true
+			// Stream directly into a single buffer up to MaxUploadBytes+1 (avoids ParseMultipartForm double buffering).
+			data, readErr := io.ReadAll(io.LimitReader(part, s.cfg.MaxUploadBytes+1))
+			_ = part.Close()
+			if readErr != nil {
+				var maxBytesErr *http.MaxBytesError
+				if errors.As(readErr, &maxBytesErr) {
+					writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
+					return
+				}
+				writeError(w, http.StatusBadRequest, "read_failed", "Failed to read uploaded file.")
+				return
+			}
+			if int64(len(data)) > s.cfg.MaxUploadBytes {
+				writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
+				return
+			}
+			raw = data
+		case "expires_in":
+			b, _ := io.ReadAll(io.LimitReader(part, 128))
+			_ = part.Close()
+			expiresInRaw = string(b)
+		case "album_id":
+			b, _ := io.ReadAll(io.LimitReader(part, 128))
+			_ = part.Close()
+			albumID = strings.TrimSpace(string(b))
+		case "sort_order":
+			b, _ := io.ReadAll(io.LimitReader(part, 32))
+			_ = part.Close()
+			rawOrder = strings.TrimSpace(string(b))
+		default:
+			_, _ = io.Copy(io.Discard, io.LimitReader(part, 64*1024))
+			_ = part.Close()
+		}
 	}
 
-	ttl, err := parseTTL(r.FormValue("expires_in"), s.cfg.DefaultTTL, s.cfg.MaxTTL)
+	ttl, err := parseTTL(expiresInRaw, s.cfg.DefaultTTL, s.cfg.MaxTTL)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_ttl", err.Error())
 		return
 	}
 
-	file, _, err := r.FormFile("file")
-	if err != nil {
+	if !hasFile {
 		writeError(w, http.StatusBadRequest, "missing_file", "Form field 'file' is required.")
-		return
-	}
-	defer file.Close()
-
-	// Read up to MaxUploadBytes + 1 to detect oversized files reliably.
-	raw, err := io.ReadAll(io.LimitReader(file, s.cfg.MaxUploadBytes+1))
-	if err != nil {
-		var maxBytesErr *http.MaxBytesError
-		if errors.As(err, &maxBytesErr) {
-			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
-			return
-		}
-		writeError(w, http.StatusBadRequest, "read_failed", "Failed to read uploaded file.")
-		return
-	}
-	if int64(len(raw)) > s.cfg.MaxUploadBytes {
-		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", tooLargeMsg)
-		return
-	}
-
-	// Bound concurrent image decode operations to cap peak memory usage.
-	select {
-	case s.decodeSem <- struct{}{}:
-		defer func() { <-s.decodeSem }()
-	case <-r.Context().Done():
 		return
 	}
 
 	msgs := i18n.Get(i18n.Detect(r))
 	processed, err := s.validator.Process(raw)
+	raw = nil // Release raw upload buffer immediately after processing.
 	if err != nil {
 		switch {
 		case errors.Is(err, imageproc.ErrTooLarge):
@@ -120,9 +169,8 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	now := s.nowFn().UTC()
 	expiresAt := now.Add(ttl)
 
-	albumID := strings.TrimSpace(r.FormValue("album_id"))
 	sortOrder := 0
-	if rawOrder := strings.TrimSpace(r.FormValue("sort_order")); rawOrder != "" {
+	if rawOrder != "" {
 		if parsed, err := strconv.Atoi(rawOrder); err == nil && parsed >= 0 {
 			sortOrder = parsed
 		}
@@ -230,6 +278,10 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			_ = s.store.Delete(r.Context(), storageKey)
 			if thumbKey != "" {
 				_ = s.store.Delete(r.Context(), thumbKey)
+			}
+			if errors.Is(err, db.ErrNotFound) {
+				writeError(w, http.StatusNotFound, "album_not_found", "Album not found or already expired.")
+				return
 			}
 			if errors.Is(err, db.ErrAlbumFull) {
 				writeError(w, http.StatusBadRequest, "album_full", fmt.Sprintf(msgs.ErrAlbumFullServer, s.cfg.MaxAlbumImages))

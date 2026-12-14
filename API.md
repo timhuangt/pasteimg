@@ -111,7 +111,7 @@ Checks HTTP server and SQLite database connectivity.
 ```json
 {
   "status": "ok",
-  "version": "0.8"
+  "version": "0.8.2"
 }
 ```
 
@@ -120,7 +120,7 @@ Checks HTTP server and SQLite database connectivity.
 ```json
 {
   "status": "unhealthy",
-  "version": "0.8",
+  "version": "0.8.2",
   "error": "database unavailable"
 }
 ```
@@ -227,7 +227,7 @@ curl -X DELETE http://localhost:8080/api/images/aB3x9KpQ \
 Streams the original sanitized image binary.
 
 - Supports conditional requests via `ETag` / `If-None-Match` (`304 Not Modified`).
-- Returns `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; img-src 'self'; sandbox`, and `Cache-Control: public, max-age=<remaining_seconds>, immutable`.
+- Returns `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; img-src 'self'; sandbox`, and `Cache-Control: public, max-age=<up_to_300>, must-revalidate`.
 - Returns `404 Not Found` if missing, expired, deleted, or extension does not match.
 
 ---

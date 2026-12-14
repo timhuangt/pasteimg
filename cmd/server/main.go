@@ -56,7 +56,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	limiter := middleware.NewRateLimiter(cfg.RateLimitPerMin, cfg.RateLimitBurst, cfg.TrustProxy)
+	limiter := middleware.NewRateLimiter(cfg.RateLimitPerMin, cfg.RateLimitBurst, cfg.TrustProxy, cfg.TrustedIPHeader)
 	go limiter.StartEviction(ctx, 5*time.Minute, 15*time.Minute)
 
 	cleaner := cleanup.NewWorker(repo, store, cfg.CleanupInterval, logger)

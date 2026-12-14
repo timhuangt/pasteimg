@@ -59,7 +59,7 @@ func setupTestServer(t *testing.T) http.Handler {
 		t.Fatalf("static fs: %v", err)
 	}
 
-	limiter := middleware.NewRateLimiter(cfg.RateLimitPerMin, cfg.RateLimitBurst, false)
+	limiter := middleware.NewRateLimiter(cfg.RateLimitPerMin, cfg.RateLimitBurst, false, "none")
 	srv := NewServer(cfg, db.NewRepository(conn), store, limiter, tmpls, staticFS, nil)
 	return srv.Routes()
 }
@@ -141,6 +141,10 @@ func TestUploadViewRawDeleteLifecycle(t *testing.T) {
 	}
 	if !strings.Contains(rawRec.Header().Get("Content-Security-Policy"), "sandbox") {
 		t.Fatalf("expected sandbox CSP header")
+	}
+	cc := rawRec.Header().Get("Cache-Control")
+	if strings.Contains(cc, "immutable") || !strings.Contains(cc, "max-age=300") {
+		t.Fatalf("unexpected raw Cache-Control header: %q", cc)
 	}
 
 	// 4. Delete with wrong token fails with 403.
@@ -298,7 +302,7 @@ func TestHTMLSecurityHeadersAndStorageQuota(t *testing.T) {
 		t.Fatalf("static fs: %v", err)
 	}
 
-	limiter := middleware.NewRateLimiter(cfg.RateLimitPerMin, cfg.RateLimitBurst, false)
+	limiter := middleware.NewRateLimiter(cfg.RateLimitPerMin, cfg.RateLimitBurst, false, "none")
 	h := NewServer(cfg, db.NewRepository(conn), store, limiter, tmpls, staticFS, nil).Routes()
 
 	t.Run("HTML pages enforce strict CSP without unsafe-inline", func(t *testing.T) {

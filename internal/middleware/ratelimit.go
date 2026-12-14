@@ -21,28 +21,36 @@ const defaultMaxBuckets = 50000
 
 // RateLimiter implements a per-IP token bucket limiter with bounded memory.
 type RateLimiter struct {
-	mu         sync.Mutex
-	buckets    map[string]*bucket
-	ratePerSec float64
-	burst      float64
-	maxBuckets int
-	trustProxy bool
-	nowFn      func() time.Time
+	mu              sync.Mutex
+	buckets         map[string]*bucket
+	ratePerSec      float64
+	burst           float64
+	maxBuckets      int
+	trustProxy      bool
+	trustedIPHeader string
+	nowFn           func() time.Time
 }
 
 // NewRateLimiter creates a per-IP rate limiter.
 // If perMinute <= 0, rate limiting is disabled (all requests allowed).
-func NewRateLimiter(perMinute, burst int, trustProxy bool) *RateLimiter {
+// trustedIPHeader selects which single proxy header to trust when trustProxy is true
+// ("cf-connecting-ip", "x-real-ip", "x-forwarded-for", or "none").
+func NewRateLimiter(perMinute, burst int, trustProxy bool, trustedIPHeader string) *RateLimiter {
 	if burst < 1 {
 		burst = 1
 	}
+	header := strings.ToLower(strings.TrimSpace(trustedIPHeader))
+	if header == "" {
+		header = "x-forwarded-for"
+	}
 	return &RateLimiter{
-		buckets:    make(map[string]*bucket),
-		ratePerSec: float64(perMinute) / 60.0,
-		burst:      float64(burst),
-		maxBuckets: defaultMaxBuckets,
-		trustProxy: trustProxy,
-		nowFn:      time.Now,
+		buckets:         make(map[string]*bucket),
+		ratePerSec:      float64(perMinute) / 60.0,
+		burst:           float64(burst),
+		maxBuckets:      defaultMaxBuckets,
+		trustProxy:      trustProxy,
+		trustedIPHeader: header,
+		nowFn:           time.Now,
 	}
 }
 
@@ -127,7 +135,7 @@ func (rl *RateLimiter) Allow(ip string) (bool, int) {
 // Wrap wraps an http.HandlerFunc with IP rate limiting.
 func (rl *RateLimiter) Wrap(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ip := ClientIP(r, rl.trustProxy)
+		ip := ClientIP(r, rl.trustProxy, rl.trustedIPHeader)
 		if ok, retryAfter := rl.Allow(ip); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -143,23 +151,31 @@ func (rl *RateLimiter) Wrap(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // ClientIP extracts the client IP address from the request.
-// When trustProxy is true, proxy-overwritten single-IP headers (CF-Connecting-IP, X-Real-IP)
-// take precedence over X-Forwarded-For (rightmost entry) to prevent client-prepended IP spoofing.
-func ClientIP(r *http.Request, trustProxy bool) string {
+// When trustProxy is false, all proxy headers are ignored and RemoteAddr is used.
+// When trustProxy is true, only the single configured trustedIPHeader is consulted
+// ("cf-connecting-ip", "x-real-ip", "x-forwarded-for", or "none") to prevent header spoofing.
+func ClientIP(r *http.Request, trustProxy bool, trustedIPHeader string) string {
 	if trustProxy {
-		if cfIP := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cfIP != "" {
-			return cfIP
-		}
-		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-			return xri
-		}
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			for i := len(parts) - 1; i >= 0; i-- {
-				if ip := strings.TrimSpace(parts[i]); ip != "" {
-					return ip
+		switch strings.ToLower(strings.TrimSpace(trustedIPHeader)) {
+		case "cf-connecting-ip":
+			if cfIP := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cfIP != "" {
+				return cfIP
+			}
+		case "x-real-ip":
+			if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+				return xri
+			}
+		case "x-forwarded-for", "":
+			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+				parts := strings.Split(xff, ",")
+				for i := len(parts) - 1; i >= 0; i-- {
+					if ip := strings.TrimSpace(parts[i]); ip != "" {
+						return ip
+					}
 				}
 			}
+		case "none":
+			// Fall through to RemoteAddr.
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)

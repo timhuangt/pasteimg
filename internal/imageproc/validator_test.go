@@ -149,3 +149,11 @@ func TestValidator_GIFFrameLimit(t *testing.T) {
 		}
 	})
 }
+
+func TestStripWebPMetadata_FailClosed(t *testing.T) {
+	// Malformed / truncated RIFF chunk must fail closed instead of returning raw bytes.
+	truncated := []byte("RIFF\x20\x00\x00\x00WEBPEXIF\xff\x00\x00\x00short")
+	if _, err := stripWebPMetadata(truncated); !errors.Is(err, ErrCorruptImage) {
+		t.Fatalf("expected ErrCorruptImage on truncated WebP, got %v", err)
+	}
+}

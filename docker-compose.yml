@@ -9,6 +9,7 @@ services:
       DATA_DIR: "/data"
       # BASE_URL: "https://img.example.com"
       # TRUST_PROXY: "true"
+      # TRUSTED_IP_HEADER: "cf-connecting-ip"  # cf-connecting-ip | x-real-ip | x-forwarded-for | none (requires TRUST_PROXY=true)
       MAX_UPLOAD_MB: "10"
       MAX_STORAGE_MB: "4096"    # 4 GB global quota (0 = unlimited)
       MAX_ALBUM_IMAGES: "20"    # max images per album

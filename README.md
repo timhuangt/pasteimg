@@ -38,7 +38,7 @@ docker run -d \
   timhuang/pasteimg:latest
 ```
 
-> 若前方有 Cloudflare 或反向代理，請加上 `-e TRUST_PROXY=true -e BASE_URL=https://你的網域`。
+> 若前方有 Cloudflare（含 Cloudflare Tunnel），請加上 `-e TRUST_PROXY=true -e TRUSTED_IP_HEADER=cf-connecting-ip -e BASE_URL=https://你的網域`；若為 Nginx / Caddy 反向代理，請將 `TRUSTED_IP_HEADER` 設為 `x-real-ip` 或 `x-forwarded-for`。
 
 #### 使用 `docker-compose.yml`
 
@@ -54,6 +54,7 @@ services:
       DATA_DIR: "/data"
       # BASE_URL: "https://img.example.com"
       # TRUST_PROXY: "true"
+      # TRUSTED_IP_HEADER: "cf-connecting-ip"  # 僅在 TRUST_PROXY=true 時生效
       MAX_UPLOAD_MB: "10"
       MAX_STORAGE_MB: "4096"
       MAX_ALBUM_IMAGES: "20"
@@ -103,7 +104,7 @@ go test -race -v ./...
 或使用 Docker：
 
 ```bash
-docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..."
+docker run --rm -v "$PWD":/src -w /src golang:1.24-alpine sh -c "go test -v ./..."
 ```
 
 ### 環境變數設定
@@ -113,7 +114,8 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..
 | `ADDR` | `:8080` | 監聽位址 |
 | `DATA_DIR` | `./data` | SQLite 資料庫與圖片儲存目錄 |
 | `BASE_URL` | （自動推斷） | 對外公開網址前綴（例如 `https://img.example.com`） |
-| `TRUST_PROXY` | `false` | 是否信任 `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` / `X-Forwarded-Proto` |
+| `TRUST_PROXY` | `false` | 代理模式總開關。設為 `false` 時會**完全忽略所有代理標頭**（`TRUSTED_IP_HEADER` 不生效），只信任直接連線 `RemoteAddr`；設為 `true` 時才會信任 `X-Forwarded-Proto` 並依 `TRUSTED_IP_HEADER` 讀取客戶端 IP |
+| `TRUSTED_IP_HEADER` | `x-forwarded-for` | **僅在 `TRUST_PROXY=true` 時生效**，指定唯一信任的客戶端 IP 標頭，防止跨代理偽造繞過限流：`cf-connecting-ip`（Cloudflare / Tunnel）、`x-real-ip`（Nginx / Caddy）、`x-forwarded-for`（取最右側 IP）、`none`（只信任 `X-Forwarded-Proto`，IP 仍看 `RemoteAddr`） |
 | `MAX_UPLOAD_MB` | `10` | 單檔大小上限（MB，預設 10MB） |
 | `MAX_STORAGE_MB` | `4096` | 全域總儲存空間配額（MB，預設 4GB；設為 `0` 不限） |
 | `MAX_ALBUM_IMAGES` | `20` | 單本相簿最多圖片張數 |
@@ -161,7 +163,7 @@ docker run -d \
   timhuang/pasteimg:latest
 ```
 
-> When running behind Cloudflare or a reverse proxy, add `-e TRUST_PROXY=true -e BASE_URL=https://your-domain`.
+> When running behind Cloudflare / Cloudflare Tunnel, add `-e TRUST_PROXY=true -e TRUSTED_IP_HEADER=cf-connecting-ip -e BASE_URL=https://your-domain`. Behind Nginx / Caddy, set `TRUSTED_IP_HEADER=x-real-ip` or `x-forwarded-for`.
 
 #### Using `docker-compose.yml`
 
@@ -177,6 +179,7 @@ services:
       DATA_DIR: "/data"
       # BASE_URL: "https://img.example.com"
       # TRUST_PROXY: "true"
+      # TRUSTED_IP_HEADER: "cf-connecting-ip"  # 僅在 TRUST_PROXY=true 時生效
       MAX_UPLOAD_MB: "10"
       MAX_STORAGE_MB: "4096"
       MAX_ALBUM_IMAGES: "20"
@@ -226,7 +229,7 @@ go test -race -v ./...
 Or with Docker:
 
 ```bash
-docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..."
+docker run --rm -v "$PWD":/src -w /src golang:1.24-alpine sh -c "go test -v ./..."
 ```
 
 ### Environment Variables
@@ -236,7 +239,8 @@ docker run --rm -v "$PWD":/src -w /src golang:1.22-alpine sh -c "go test -v ./..
 | `ADDR` | `:8080` | HTTP listen address |
 | `DATA_DIR` | `./data` | Directory for the SQLite database and uploaded images |
 | `BASE_URL` | (auto-detected) | Public base URL prefix (e.g. `https://img.example.com`) |
-| `TRUST_PROXY` | `false` | Trust `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` / `X-Forwarded-Proto` headers |
+| `TRUST_PROXY` | `false` | Master switch for proxy mode. When `false`, **all proxy headers are ignored** (`TRUSTED_IP_HEADER` has no effect) and `RemoteAddr` is used. When `true`, trusts `X-Forwarded-Proto` and extracts client IP from `TRUSTED_IP_HEADER` |
+| `TRUSTED_IP_HEADER` | `x-forwarded-for` | **Only takes effect when `TRUST_PROXY=true`**. Selects the single trusted client IP header to prevent spoofing: `cf-connecting-ip` (Cloudflare / Tunnel), `x-real-ip` (Nginx / Caddy), `x-forwarded-for` (rightmost entry), or `none` (keep `RemoteAddr`) |
 | `MAX_UPLOAD_MB` | `10` | Maximum upload file size in MB (default: 10 MB) |
 | `MAX_STORAGE_MB` | `4096` | Global active storage quota in MB (default: 4 GB; `0` = unlimited) |
 | `MAX_ALBUM_IMAGES` | `20` | Maximum number of images per album |

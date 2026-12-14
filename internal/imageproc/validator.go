@@ -328,10 +328,12 @@ func (v Validator) processWebP(raw []byte, width, height int) (ProcessedImage, e
 		return ProcessedImage{}, ErrCorruptImage
 	}
 
-	cleaned := stripWebPMetadata(raw)
+	cleaned, err := stripWebPMetadata(raw)
+	if err != nil {
+		return ProcessedImage{}, ErrCorruptImage
+	}
 	if _, err := webp.DecodeConfig(bytes.NewReader(cleaned)); err != nil {
-		// Fall back to original validated WebP if chunk stripping failed.
-		cleaned = raw
+		return ProcessedImage{}, ErrCorruptImage
 	}
 
 	return ProcessedImage{
@@ -386,9 +388,10 @@ func makeThumbnail(src image.Image, maxDim int) []byte {
 
 // stripWebPMetadata removes EXIF and XMP chunks from a RIFF WebP container
 // and clears the corresponding flags in the VP8X chunk if present.
-func stripWebPMetadata(data []byte) []byte {
+// It fails closed on malformed or truncated RIFF structures so metadata is never silently retained.
+func stripWebPMetadata(data []byte) ([]byte, error) {
 	if len(data) < 12 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
-		return data
+		return nil, ErrCorruptImage
 	}
 
 	var out bytes.Buffer
@@ -397,13 +400,16 @@ func stripWebPMetadata(data []byte) []byte {
 	out.WriteString("WEBP")
 
 	offset := 12
-	for offset+8 <= len(data) {
+	for offset < len(data) {
+		if offset+8 > len(data) {
+			return nil, ErrCorruptImage
+		}
 		chunkID := string(data[offset : offset+4])
 		chunkSize := int(binary.LittleEndian.Uint32(data[offset+4 : offset+8]))
-		paddedSize := chunkSize + (chunkSize & 1)
-		if offset+8+chunkSize > len(data) {
-			return data
+		if chunkSize < 0 || offset+8+chunkSize > len(data) {
+			return nil, ErrCorruptImage
 		}
+		paddedSize := chunkSize + (chunkSize & 1)
 
 		payload := data[offset+8 : offset+8+chunkSize]
 		if chunkID == "EXIF" || chunkID == "XMP " {
@@ -433,10 +439,10 @@ func stripWebPMetadata(data []byte) []byte {
 
 	res := out.Bytes()
 	if len(res) < 12 {
-		return data
+		return nil, ErrCorruptImage
 	}
 	binary.LittleEndian.PutUint32(res[4:8], uint32(len(res)-8))
-	return res
+	return res, nil
 }
 
 // readJPEGOrientation extracts the EXIF Orientation tag (1..8) from JPEG APP1 data.

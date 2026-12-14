@@ -1,10 +1,10 @@
-FROM --platform=$BUILDPLATFORM golang:1.22-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS builder
 
 WORKDIR /src
 
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
-ARG APP_VERSION=0.8.1
+ARG APP_VERSION=0.8.2
 
 COPY go.mod go.sum ./
 RUN go mod download

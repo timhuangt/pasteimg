@@ -14,6 +14,7 @@ type Config struct {
 	DataDir         string
 	BaseURL         string
 	TrustProxy      bool
+	TrustedIPHeader string
 	MaxUploadBytes  int64
 	MaxStorageBytes int64
 	MaxAlbumImages  int
@@ -43,11 +44,19 @@ func Load() Config {
 		}
 	}
 
+	trustedIPHeader := strings.ToLower(envString("TRUSTED_IP_HEADER", "x-forwarded-for"))
+	switch trustedIPHeader {
+	case "none", "cf-connecting-ip", "x-real-ip", "x-forwarded-for":
+	default:
+		trustedIPHeader = "x-forwarded-for"
+	}
+
 	cfg := Config{
 		Addr:            envString("ADDR", ":8080"),
 		DataDir:         envString("DATA_DIR", "./data"),
 		BaseURL:         strings.TrimRight(envString("BASE_URL", ""), "/"),
 		TrustProxy:      envBool("TRUST_PROXY", false),
+		TrustedIPHeader: trustedIPHeader,
 		MaxUploadBytes:  maxUploadBytes,
 		MaxStorageBytes: maxStorageBytes,
 		MaxAlbumImages:  envInt("MAX_ALBUM_IMAGES", 20),

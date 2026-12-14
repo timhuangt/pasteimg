@@ -37,7 +37,7 @@ docker run -d \
   timhuang/pasteimg:latest
 ```
 
-> Behind Cloudflare or a reverse proxy? Add `-e TRUST_PROXY=true -e BASE_URL=https://your-domain`.
+> Behind Cloudflare / Cloudflare Tunnel? Add `-e TRUST_PROXY=true -e TRUSTED_IP_HEADER=cf-connecting-ip -e BASE_URL=https://your-domain`. Behind Nginx / Caddy, set `TRUSTED_IP_HEADER=x-real-ip` or `x-forwarded-for`.
 
 ### `docker-compose.yml`
 
@@ -53,6 +53,7 @@ services:
       DATA_DIR: "/data"
       # BASE_URL: "https://img.example.com"
       # TRUST_PROXY: "true"
+      # TRUSTED_IP_HEADER: "cf-connecting-ip"  # Only applies when TRUST_PROXY=true
       MAX_UPLOAD_MB: "10"
       MAX_STORAGE_MB: "4096"
       MAX_ALBUM_IMAGES: "20"
@@ -89,7 +90,8 @@ All data is stored under `/data` inside the container:
 | `ADDR` | `:8080` | HTTP listen address |
 | `DATA_DIR` | `/data` | Directory for SQLite DB and uploaded images |
 | `BASE_URL` | *(auto)* | Public base URL prefix (e.g. `https://img.example.com`) |
-| `TRUST_PROXY` | `false` | Trust `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For` / `X-Forwarded-Proto` |
+| `TRUST_PROXY` | `false` | Master switch for reverse-proxy mode. When `false`, all proxy headers (including `TRUSTED_IP_HEADER`) are ignored. When `true`, trusts `X-Forwarded-Proto` and reads client IP from `TRUSTED_IP_HEADER` |
+| `TRUSTED_IP_HEADER` | `x-forwarded-for` | **Only applies when `TRUST_PROXY=true`**. Single trusted client IP header: `cf-connecting-ip` (Cloudflare / Tunnel), `x-real-ip` (Nginx / Caddy), `x-forwarded-for` (rightmost IP), or `none` (`RemoteAddr`) |
 | `MAX_UPLOAD_MB` | `10` | Max file size per upload in MB |
 | `MAX_STORAGE_MB` | `4096` | Global active storage quota in MB (`0` = unlimited) |
 | `MAX_ALBUM_IMAGES` | `20` | Max number of images per album |
@@ -106,5 +108,5 @@ All data is stored under `/data` inside the container:
 Built-in `HEALTHCHECK` queries `GET /health` and returns JSON with service status and version:
 
 ```json
-{"status":"ok","version":"0.8.1"}
+{"status":"ok","version":"0.8.2"}
 ```
