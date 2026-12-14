@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"html/template"
 	"io/fs"
@@ -61,6 +62,11 @@ func NewServer(
 		logger:        logger,
 		nowFn:         time.Now,
 	}
+}
+
+// StartBackground launches background maintenance tasks owned by Server.
+func (s *Server) StartBackground(ctx context.Context) {
+	go s.deleteLimiter.StartEviction(ctx, 5*time.Minute, 15*time.Minute)
 }
 
 // Routes returns the configured HTTP handler.

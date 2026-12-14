@@ -226,10 +226,18 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			ExpiresAt:       expiresAt,
 		}
 
-		if err := s.repo.Create(r.Context(), rec); err != nil {
+		if err := s.repo.CreateImageWithQuotas(r.Context(), rec, s.cfg.MaxAlbumImages, s.cfg.MaxStorageBytes, now); err != nil {
 			_ = s.store.Delete(r.Context(), storageKey)
 			if thumbKey != "" {
 				_ = s.store.Delete(r.Context(), thumbKey)
+			}
+			if errors.Is(err, db.ErrAlbumFull) {
+				writeError(w, http.StatusBadRequest, "album_full", fmt.Sprintf(msgs.ErrAlbumFullServer, s.cfg.MaxAlbumImages))
+				return
+			}
+			if errors.Is(err, db.ErrStorageQuotaExceeded) {
+				writeError(w, http.StatusInsufficientStorage, "storage_quota_exceeded", msgs.ErrStorageQuotaExceeded)
+				return
 			}
 			if strings.Contains(strings.ToLower(err.Error()), "unique") {
 				continue

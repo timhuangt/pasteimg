@@ -63,6 +63,7 @@ func main() {
 	go cleaner.Run(ctx)
 
 	srvHandler := handler.NewServer(cfg, repo, store, limiter, templates, staticFS, logger)
+	srvHandler.StartBackground(ctx)
 	httpServer := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           srvHandler.Routes(),

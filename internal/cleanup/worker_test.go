@@ -89,3 +89,58 @@ func TestWorker_CleanOnce(t *testing.T) {
 		t.Fatalf("expected active record to remain, got %v", err)
 	}
 }
+
+func TestWorker_CleanOnce_ExpiredEmptyAlbum(t *testing.T) {
+	tmpDir := t.TempDir()
+	conn, err := db.Open(filepath.Join(tmpDir, "test_album.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+
+	repo := db.NewRepository(conn)
+	store, err := storage.NewLocalStorage(filepath.Join(tmpDir, "uploads"))
+	if err != nil {
+		t.Fatalf("new storage: %v", err)
+	}
+
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	// Create one expired empty album and one active empty album (no expired images exist).
+	if err := repo.CreateAlbum(ctx, db.AlbumRecord{
+		ID:              "expAlb01",
+		Title:           "Expired Empty",
+		DeleteTokenHash: "h1",
+		CreatedAt:       now.Add(-48 * time.Hour),
+		ExpiresAt:       now.Add(-1 * time.Hour),
+	}); err != nil {
+		t.Fatalf("create expired album: %v", err)
+	}
+	if err := repo.CreateAlbum(ctx, db.AlbumRecord{
+		ID:              "actAlb01",
+		Title:           "Active Empty",
+		DeleteTokenHash: "h2",
+		CreatedAt:       now,
+		ExpiresAt:       now.Add(24 * time.Hour),
+	}); err != nil {
+		t.Fatalf("create active album: %v", err)
+	}
+
+	worker := NewWorker(repo, store, time.Minute, nil)
+	if _, err := worker.CleanOnce(ctx); err != nil {
+		t.Fatalf("clean once: %v", err)
+	}
+
+	// Verify expired empty album was deleted directly from albums table.
+	var count int
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM albums WHERE id = 'expAlb01'`).Scan(&count); err != nil {
+		t.Fatalf("query expired album count: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("expected expired empty album to be deleted, still found %d", count)
+	}
+	if _, err := repo.GetActiveAlbumByID(ctx, "actAlb01", now); err != nil {
+		t.Fatalf("expected active album to remain, got %v", err)
+	}
+}

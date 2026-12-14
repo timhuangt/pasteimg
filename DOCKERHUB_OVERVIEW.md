@@ -106,5 +106,5 @@ All data is stored under `/data` inside the container:
 Built-in `HEALTHCHECK` queries `GET /health` and returns JSON with service status and version:
 
 ```json
-{"status":"ok","version":"0.8"}
+{"status":"ok","version":"0.8.1"}
 ```

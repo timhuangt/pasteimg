@@ -9,7 +9,11 @@ import (
 )
 
 // ErrNotFound is returned when an image or album does not exist or has expired.
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound             = errors.New("not found")
+	ErrAlbumFull            = errors.New("album full")
+	ErrStorageQuotaExceeded = errors.New("storage quota exceeded")
+)
 
 // ImageRecord represents metadata for a stored image.
 type ImageRecord struct {
@@ -78,6 +82,72 @@ func (r *Repository) Create(ctx context.Context, rec ImageRecord) error {
 	)
 	if err != nil {
 		return fmt.Errorf("insert image record: %w", err)
+	}
+	return nil
+}
+
+// CreateImageWithQuotas atomically validates album image count and global active storage quota
+// inside a single SQLite transaction before inserting the image record, preventing TOCTOU races.
+func (r *Repository) CreateImageWithQuotas(
+	ctx context.Context,
+	rec ImageRecord,
+	maxAlbumImages int,
+	maxStorageBytes int64,
+	now time.Time,
+) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin create image tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if rec.AlbumID != "" && maxAlbumImages > 0 {
+		var count int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM images WHERE album_id = ?`, rec.AlbumID).Scan(&count); err != nil {
+			return fmt.Errorf("count album images in tx: %w", err)
+		}
+		if count >= maxAlbumImages {
+			return ErrAlbumFull
+		}
+	}
+
+	if maxStorageBytes > 0 {
+		var used int64
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM images WHERE expires_at > ?`, now.UTC().Unix()).Scan(&used); err != nil {
+			return fmt.Errorf("sum active bytes in tx: %w", err)
+		}
+		if used+rec.SizeBytes > maxStorageBytes {
+			return ErrStorageQuotaExceeded
+		}
+	}
+
+	const q = `
+		INSERT INTO images (
+			id, ext, mime_type, size_bytes, width, height,
+			storage_key, thumb_key, album_id, sort_order,
+			delete_token_hash, created_at, expires_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`
+	if _, err := tx.ExecContext(ctx, q,
+		rec.ID,
+		rec.Ext,
+		rec.MimeType,
+		rec.SizeBytes,
+		rec.Width,
+		rec.Height,
+		rec.StorageKey,
+		rec.ThumbKey,
+		rec.AlbumID,
+		rec.SortOrder,
+		rec.DeleteTokenHash,
+		rec.CreatedAt.UTC().Unix(),
+		rec.ExpiresAt.UTC().Unix(),
+	); err != nil {
+		return fmt.Errorf("insert image record: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit create image tx: %w", err)
 	}
 	return nil
 }

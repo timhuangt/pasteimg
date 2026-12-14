@@ -56,11 +56,12 @@ services:
       # TRUST_PROXY: "true"
       MAX_UPLOAD_MB: "10"
       MAX_STORAGE_MB: "4096"
+      MAX_ALBUM_IMAGES: "20"
       DEFAULT_TTL: "168h"
       MAX_TTL: "720h"
       CLEANUP_INTERVAL: "10m"
-      RATE_LIMIT_PER_MIN: "10"
-      RATE_LIMIT_BURST: "5"
+      RATE_LIMIT_PER_MIN: "30"
+      RATE_LIMIT_BURST: "20"
     volumes:
       - pasteimg_data:/data
     restart: unless-stopped
@@ -178,11 +179,12 @@ services:
       # TRUST_PROXY: "true"
       MAX_UPLOAD_MB: "10"
       MAX_STORAGE_MB: "4096"
+      MAX_ALBUM_IMAGES: "20"
       DEFAULT_TTL: "168h"
       MAX_TTL: "720h"
       CLEANUP_INTERVAL: "10m"
-      RATE_LIMIT_PER_MIN: "10"
-      RATE_LIMIT_BURST: "5"
+      RATE_LIMIT_PER_MIN: "30"
+      RATE_LIMIT_BURST: "20"
     volumes:
       - pasteimg_data:/data
     restart: unless-stopped

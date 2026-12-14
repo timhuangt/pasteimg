@@ -77,7 +77,7 @@ func (w *Worker) CleanOnce(ctx context.Context) (int, error) {
 			return total, err
 		}
 		if len(expired) == 0 {
-			return total, nil
+			break
 		}
 
 		batchRemoved := 0
